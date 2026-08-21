@@ -1,20 +1,21 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
-
 export default function App() {
+  const [screen, setScreen] = useState("login");
+
+  if (screen === "login") {
+    return <LoginScreen onLogin={() => setScreen("home")} />;
+  }
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.js to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <>
+      {screen === "home" && <HomeScreen />}
+      {screen === "add" && <AddReminderScreen />}
+      {screen === "timeline" && <TimelineScreen />}
+      {screen === "profile" && <ProfileScreen />}
+
+      <BottomNavigation
+        active={screen}
+        setScreen={setScreen}
+      />
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
