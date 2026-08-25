@@ -1,375 +1,599 @@
 import React from "react";
 
 import {
-  View,
-  Text,
-  ScrollView,
   Pressable,
+  ScrollView,
+  StyleSheet,
   Switch,
+  Text,
+  View,
 } from "react-native";
 
-import { Ionicons } from "@expo/vector-icons";
+import {
+  Ionicons,
+} from "@expo/vector-icons";
 
-import { styles } from "../theme/styles";
 
 export default function ProfileScreen({
   theme,
   darkMode,
   setDarkMode,
+  savedAccount,
+  onLogout,
 }) {
+
+  const name =
+    savedAccount?.name?.trim() ||
+    "Priyam";
+
+  const email =
+    savedAccount?.email ||
+    "";
+
+
+  const initials =
+    name
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map(
+        (part) =>
+          part[0]?.toUpperCase()
+      )
+      .join("") || "P";
+
+
   return (
-    <ScrollView
-      style={{
-        backgroundColor: theme.background,
-      }}
-      contentContainerStyle={styles.profileContent}
-      showsVerticalScrollIndicator={false}
+    <View
+      style={styles.root}
     >
 
-      {/* Header */}
+      <ScrollView
+        contentContainerStyle={
+          styles.content
+        }
+        showsVerticalScrollIndicator={false}
+      >
 
-      <View style={styles.profileHeader}>
+        {/* =================================================
+            HEADER
+        ================================================= */}
+
         <Text
           style={[
-            styles.profileTitle,
-            { color: theme.text },
+            styles.kicker,
+            {
+              color:
+                theme.primary,
+            },
+          ]}
+        >
+          YOUR SPACE
+        </Text>
+
+
+        <Text
+          style={[
+            styles.title,
+            {
+              color:
+                theme.text,
+            },
           ]}
         >
           Profile
         </Text>
 
-        <Ionicons
-          name="settings-outline"
-          size={23}
-          color={theme.text}
-        />
-      </View>
 
+        {/* =================================================
+            IDENTITY
+        ================================================= */}
 
-      {/* Profile Card */}
+        <View
+          style={[
+            styles.identity,
+            {
+              borderBottomColor:
+                theme.divider,
+            },
+          ]}
+        >
 
-      <Pressable
-        style={[
-          styles.profileCard,
-          {
-            backgroundColor: theme.card,
-            borderColor: theme.border,
-          },
-        ]}
-      >
-        <View style={styles.profileAvatar}>
-          <Text style={styles.profileAvatarText}>
-            P
-          </Text>
-        </View>
-
-        <View style={{ flex: 1 }}>
-          <Text
+          <View
             style={[
-              styles.profileName,
-              { color: theme.text },
+              styles.avatar,
+              {
+                backgroundColor:
+                  theme.primarySoft,
+              },
             ]}
           >
-            Priyam Sharma
-          </Text>
 
-          <Text
-            style={[
-              styles.profileEmail,
-              { color: theme.secondaryText },
-            ]}
-          >
-            priyam@example.com
-          </Text>
-        </View>
-
-        <Ionicons
-          name="chevron-forward"
-          size={20}
-          color={theme.secondaryText}
-        />
-      </Pressable>
-
-
-      {/* Stats */}
-
-      <View
-        style={[
-          styles.profileStats,
-          {
-            backgroundColor: theme.card,
-            borderColor: theme.border,
-          },
-        ]}
-      >
-        <ProfileStat
-          number="23"
-          label="Reminders"
-          color="#7C5CFF"
-          theme={theme}
-        />
-
-        <ProfileStat
-          number="5"
-          label="Completed"
-          color="#35C98A"
-          theme={theme}
-        />
-
-        <ProfileStat
-          number="2"
-          label="Overdue"
-          color="#FF4D4D"
-          theme={theme}
-        />
-      </View>
-
-
-      {/* Your Account */}
-
-      <ProfileSection
-        title="Your Account"
-        theme={theme}
-      >
-        <ProfileRow
-          icon="moon-outline"
-          title="Appearance"
-          value={darkMode ? "Dark" : "Light"}
-          theme={theme}
-          right={
-            <Switch
-              value={darkMode}
-              onValueChange={setDarkMode}
-              trackColor={{
-                false: "#DDD8FF",
-                true: "#7455FF",
-              }}
-            />
-          }
-        />
-
-        <ProfileRow
-          icon="time-outline"
-          title="Default Reminder Times"
-          theme={theme}
-        />
-
-        <ProfileRow
-          icon="notifications-outline"
-          title="Notifications"
-          value="On"
-          theme={theme}
-        />
-
-        <ProfileRow
-          icon="stats-chart-outline"
-          title="Activity"
-          value="View history"
-          theme={theme}
-        />
-      </ProfileSection>
-
-
-      {/* Data & Security */}
-
-      <ProfileSection
-        title="Data & Security"
-        theme={theme}
-      >
-        <ProfileRow
-          icon="cloud-upload-outline"
-          title="Backup & Restore"
-          theme={theme}
-        />
-
-        <ProfileRow
-          icon="download-outline"
-          title="Export My Data"
-          theme={theme}
-        />
-
-        <ProfileRow
-          icon="shield-checkmark-outline"
-          title="Privacy & Security"
-          theme={theme}
-        />
-      </ProfileSection>
-
-
-      {/* Support */}
-
-      <ProfileSection
-        title="Support"
-        theme={theme}
-      >
-        <ProfileRow
-          icon="help-circle-outline"
-          title="Help & Support"
-          theme={theme}
-        />
-
-        <ProfileRow
-          icon="information-circle-outline"
-          title="About LifeOS"
-          theme={theme}
-        />
-      </ProfileSection>
-
-
-      {/* Logout */}
-
-      <Pressable
-        style={[
-          styles.logoutButton,
-          {
-            backgroundColor: theme.card,
-          },
-        ]}
-      >
-        <Ionicons
-          name="log-out-outline"
-          size={20}
-          color="#FF4D4D"
-        />
-
-        <Text style={styles.logoutText}>
-          Logout
-        </Text>
-      </Pressable>
-
-      <View style={{ height: 90 }} />
-
-    </ScrollView>
-  );
-}
-
-
-/* =========================================================
-   PROFILE STAT
-   ========================================================= */
-
-function ProfileStat({
-  number,
-  label,
-  color,
-  theme,
-}) {
-  return (
-    <View style={styles.profileStat}>
-      <Text
-        style={[
-          styles.profileStatNumber,
-          { color },
-        ]}
-      >
-        {number}
-      </Text>
-
-      <Text
-        style={[
-          styles.profileStatLabel,
-          { color: theme.secondaryText },
-        ]}
-      >
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-
-/* =========================================================
-   PROFILE SECTION
-   ========================================================= */
-
-function ProfileSection({
-  title,
-  children,
-  theme,
-}) {
-  return (
-    <View style={{ marginTop: 24 }}>
-
-      <Text
-        style={[
-          styles.profileSectionTitle,
-          { color: theme.text },
-        ]}
-      >
-        {title}
-      </Text>
-
-      <View
-        style={[
-          styles.profileSection,
-          {
-            backgroundColor: theme.card,
-            borderColor: theme.border,
-          },
-        ]}
-      >
-        {children}
-      </View>
-
-    </View>
-  );
-}
-
-
-/* =========================================================
-   PROFILE ROW
-   ========================================================= */
-
-function ProfileRow({
-  icon,
-  title,
-  value,
-  theme,
-  right,
-}) {
-  return (
-    <Pressable style={styles.profileRow}>
-
-      <Ionicons
-        name={icon}
-        size={20}
-        color={theme.text}
-      />
-
-      <Text
-        style={[
-          styles.profileRowTitle,
-          { color: theme.text },
-        ]}
-      >
-        {title}
-      </Text>
-
-      {right ? (
-        right
-      ) : (
-        <View style={styles.profileRowRight}>
-
-          {value && (
             <Text
               style={[
-                styles.profileRowValue,
-                { color: theme.secondaryText },
+                styles.initials,
+                {
+                  color:
+                    theme.primary,
+                },
               ]}
             >
-              {value}
+              {initials}
             </Text>
-          )}
 
-          <Ionicons
-            name="chevron-forward"
-            size={17}
-            color={theme.secondaryText}
+          </View>
+
+
+          <View
+            style={
+              styles.identityText
+            }
+          >
+
+            <Text
+              style={[
+                styles.name,
+                {
+                  color:
+                    theme.text,
+                },
+              ]}
+            >
+              {name}
+            </Text>
+
+            <Text
+              style={[
+                styles.email,
+                {
+                  color:
+                    theme.textSecondary,
+                },
+              ]}
+            >
+              {email}
+            </Text>
+
+          </View>
+
+        </View>
+
+
+        {/* =================================================
+            APPEARANCE
+        ================================================= */}
+
+        <Text
+          style={[
+            styles.sectionLabel,
+            {
+              color:
+                theme.textMuted,
+            },
+          ]}
+        >
+          APPEARANCE
+        </Text>
+
+
+        <View
+          style={[
+            styles.preferenceRow,
+            {
+              borderBottomColor:
+                theme.divider,
+            },
+          ]}
+        >
+
+          <View>
+
+            <Text
+              style={[
+                styles.preferenceTitle,
+                {
+                  color:
+                    theme.text,
+                },
+              ]}
+            >
+              Appearance
+            </Text>
+
+            <Text
+              style={[
+                styles.preferenceSubtitle,
+                {
+                  color:
+                    theme.textSecondary,
+                },
+              ]}
+            >
+              {darkMode
+                ? "Dark mode"
+                : "Light mode"}
+            </Text>
+
+          </View>
+
+
+          <Switch
+            value={darkMode}
+            onValueChange={
+              setDarkMode
+            }
+            trackColor={{
+              false: "#D8D2E0",
+              true:
+                theme.primary,
+            }}
+            thumbColor="#FFFFFF"
           />
 
         </View>
-      )}
+
+
+        {/* =================================================
+            LIFEOS
+        ================================================= */}
+
+        <Text
+          style={[
+            styles.sectionLabel,
+            {
+              color:
+                theme.textMuted,
+            },
+          ]}
+        >
+          LIFEOS
+        </Text>
+
+
+        <ProfileAction
+          icon="notifications-outline"
+          title="Notifications"
+          subtitle="Reminder alerts"
+          theme={theme}
+        />
+
+
+        <ProfileAction
+          icon="sparkles-outline"
+          title="AI assistant"
+          subtitle="Smart extraction & help"
+          theme={theme}
+        />
+
+
+        <ProfileAction
+          icon="shield-checkmark-outline"
+          title="Privacy"
+          subtitle="Your account & data"
+          theme={theme}
+        />
+
+
+        <ProfileAction
+          icon="information-circle-outline"
+          title="About LifeOS"
+          subtitle="Version 1.0"
+          theme={theme}
+        />
+
+
+        {/* =================================================
+            SIGN OUT
+        ================================================= */}
+
+        <Pressable
+          style={[
+            styles.logout,
+            {
+              borderTopColor:
+                theme.divider,
+            },
+          ]}
+          onPress={onLogout}
+        >
+
+          <Text
+            style={[
+              styles.logoutText,
+              {
+                color:
+                  theme.danger,
+              },
+            ]}
+          >
+            Sign out
+          </Text>
+
+          <Ionicons
+            name="arrow-forward"
+            size={18}
+            color={
+              theme.danger
+            }
+          />
+
+        </Pressable>
+
+
+        <Text
+          style={[
+            styles.version,
+            {
+              color:
+                theme.textMuted,
+            },
+          ]}
+        >
+          LifeOS · made for the things
+          worth remembering.
+        </Text>
+
+      </ScrollView>
+
+    </View>
+  );
+}
+
+
+/* =====================================================
+   PROFILE ACTION
+===================================================== */
+
+function ProfileAction({
+  icon,
+  title,
+  subtitle,
+  theme,
+}) {
+  return (
+    <Pressable
+      style={[
+        styles.actionRow,
+        {
+          borderBottomColor:
+            theme.divider,
+        },
+      ]}
+    >
+
+      <View
+        style={[
+          styles.actionIcon,
+          {
+            backgroundColor:
+              theme.primarySoft,
+          },
+        ]}
+      >
+
+        <Ionicons
+          name={icon}
+          size={18}
+          color={
+            theme.primary
+          }
+        />
+
+      </View>
+
+
+      <View
+        style={
+          styles.actionText
+        }
+      >
+
+        <Text
+          style={[
+            styles.actionTitle,
+            {
+              color:
+                theme.text,
+            },
+          ]}
+        >
+          {title}
+        </Text>
+
+        <Text
+          style={[
+            styles.actionSubtitle,
+            {
+              color:
+                theme.textSecondary,
+            },
+          ]}
+        >
+          {subtitle}
+        </Text>
+
+      </View>
+
+
+      <Ionicons
+        name="chevron-forward"
+        size={17}
+        color={
+          theme.textMuted
+        }
+      />
 
     </Pressable>
   );
 }
+
+
+const styles =
+  StyleSheet.create({
+
+    root: {
+      flex: 1,
+      backgroundColor:
+        "transparent",
+    },
+
+
+    content: {
+      paddingHorizontal: 23,
+      paddingTop: 21,
+      paddingBottom: 110,
+    },
+
+
+    kicker: {
+      fontSize: 9,
+      fontWeight: "800",
+      letterSpacing: 1.6,
+    },
+
+
+    title: {
+      marginTop: 4,
+      fontSize: 32,
+      lineHeight: 37,
+      fontWeight: "800",
+      letterSpacing: -1.3,
+    },
+
+
+    identity: {
+      marginTop: 28,
+      paddingBottom: 23,
+      flexDirection: "row",
+      alignItems: "center",
+      borderBottomWidth: 1,
+    },
+
+
+    avatar: {
+      width: 66,
+      height: 66,
+      borderRadius: 24,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+
+    initials: {
+      fontSize: 22,
+      fontWeight: "800",
+    },
+
+
+    identityText: {
+      flex: 1,
+      marginLeft: 16,
+    },
+
+
+    name: {
+      fontSize: 23,
+      lineHeight: 28,
+      fontWeight: "800",
+      letterSpacing: -0.7,
+    },
+
+
+    email: {
+      marginTop: 4,
+      fontSize: 11.5,
+    },
+
+
+    sectionLabel: {
+      marginTop: 28,
+      marginBottom: 4,
+      fontSize: 9,
+      fontWeight: "800",
+      letterSpacing: 1.5,
+    },
+
+
+    preferenceRow: {
+      minHeight: 69,
+      borderBottomWidth: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent:
+        "space-between",
+    },
+
+
+    preferenceTitle: {
+      fontSize: 14,
+      fontWeight: "800",
+    },
+
+
+    preferenceSubtitle: {
+      marginTop: 3,
+      fontSize: 10.5,
+    },
+
+
+    actionRow: {
+      minHeight: 74,
+      borderBottomWidth: 1,
+      flexDirection: "row",
+      alignItems: "center",
+    },
+
+
+    actionIcon: {
+      width: 39,
+      height: 39,
+      borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      marginRight: 13,
+    },
+
+
+    actionText: {
+      flex: 1,
+    },
+
+
+    actionTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+    },
+
+
+    actionSubtitle: {
+      marginTop: 3,
+      fontSize: 10.5,
+    },
+
+
+    logout: {
+      marginTop: 0,
+      paddingTop: 22,
+      borderTopWidth: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent:
+        "space-between",
+    },
+
+
+    logoutText: {
+      fontSize: 15,
+      fontWeight: "800",
+    
+    },
+
+
+    version: {
+      marginTop: 25,
+      maxWidth: 250,
+      fontSize: 9.5,
+      lineHeight: 14,
+    },
+
+  });

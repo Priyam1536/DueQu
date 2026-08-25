@@ -1,209 +1,707 @@
-import React from "react";
+import React, {
+  useMemo,
+  useState,
+} from "react";
 
 import {
-  View,
-  Text,
+  Pressable,
   ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
-import { Ionicons } from "@expo/vector-icons";
+import {
+  Ionicons,
+} from "@expo/vector-icons";
 
-import { reminders, upcoming } from "../data/reminders";
+import {
+  useReminders,
+} from "../context/ReminderContext";
 
-import ReminderCard from "../components/ReminderCard";
+import {
+  daysUntil,
+  getDueLabel,
+} from "../utils/dateUtils";
 
-import { styles } from "../theme/styles";
 
-export default function TimelineScreen({ theme }) {
+export default function TimelineScreen({
+  theme,
+}) {
+
+  const {
+    reminders,
+  } = useReminders();
+
+
+  const [
+    selectedDate,
+    setSelectedDate,
+  ] = useState(
+    new Date()
+  );
+
+
+  const dates =
+    useMemo(() => {
+
+      const result = [];
+
+      const today =
+        new Date();
+
+      today.setHours(
+        0,
+        0,
+        0,
+        0
+      );
+
+      for (
+        let i = 0;
+        i < 14;
+        i++
+      ) {
+
+        const date =
+          new Date(today);
+
+        date.setDate(
+          today.getDate() + i
+        );
+
+        result.push(date);
+      }
+
+      return result;
+
+    }, []);
+
+
+  const toKey = (date) => {
+
+    const year =
+      date.getFullYear();
+
+    const month =
+      String(
+        date.getMonth() + 1
+      ).padStart(2, "0");
+
+    const day =
+      String(
+        date.getDate()
+      ).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  };
+
+
+  const selectedKey =
+    toKey(selectedDate);
+
+
+  const selectedReminders =
+    reminders.filter(
+      (item) =>
+        item.dueDate ===
+        selectedKey
+    );
+
+
   return (
     <View
-      style={[
-        styles.flex,
-        {
-          backgroundColor: theme.background,
-        },
-      ]}
+      style={styles.root}
     >
+
       <ScrollView
-        contentContainerStyle={styles.timelineContent}
+        contentContainerStyle={
+          styles.content
+        }
         showsVerticalScrollIndicator={false}
       >
 
-        {/* Header */}
+        <Text
+          style={[
+            styles.kicker,
+            {
+              color:
+                theme.primary,
+            },
+          ]}
+        >
+          YOUR WEEK
+        </Text>
 
-        <View style={styles.timelineHeader}>
-          <Text
-            style={[
-              styles.timelineTitle,
-              { color: theme.text },
-            ]}
-          >
-            Timeline
-          </Text>
 
-          <View style={styles.timelineActions}>
-            <Ionicons
-              name="calendar-outline"
-              size={22}
-              color={theme.text}
-            />
+        <View
+          style={styles.headerRow}
+        >
 
-            <Ionicons
-              name="filter-outline"
-              size={22}
-              color={theme.text}
-            />
+          <View>
+
+            <Text
+              style={[
+                styles.title,
+                {
+                  color:
+                    theme.text,
+                },
+              ]}
+            >
+              Timeline
+            </Text>
+
+            <Text
+              style={[
+                styles.subtitle,
+                {
+                  color:
+                    theme.textSecondary,
+                },
+              ]}
+            >
+              Keep an eye on what is coming.
+            </Text>
+
           </View>
+
+
+          <Ionicons
+            name="calendar-clear-outline"
+            size={26}
+            color={
+              theme.primary
+            }
+          />
+
         </View>
 
-        {/* Days */}
+
+        {/* =================================================
+            DATE STRIP
+        ================================================= */}
 
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={{ marginBottom: 20 }}
+          contentContainerStyle={
+            styles.dateStrip
+          }
         >
-          {[
-            ["Mon", "12"],
-            ["Tue", "13"],
-            ["Wed", "14"],
-            ["Thu", "15"],
-            ["Fri", "16"],
-            ["Sat", "17"],
-            ["Sun", "18"],
-          ].map(([day, date], index) => (
-            <View
-              key={day}
-              style={[
-                styles.dayBox,
-                index === 0 && styles.activeDay,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.dayName,
-                  index === 0 && {
-                    color: "#FFFFFF",
-                  },
-                ]}
-              >
-                {day}
-              </Text>
 
-              <Text
-                style={[
-                  styles.dayDate,
-                  index === 0 && {
-                    color: "#FFFFFF",
-                  },
-                ]}
-              >
-                {date}
-              </Text>
-            </View>
-          ))}
+          {dates.map(
+            (date) => {
+
+              const key =
+                toKey(date);
+
+              const selected =
+                key === selectedKey;
+
+
+              const hasReminder =
+                reminders.some(
+                  (item) =>
+                    item.dueDate ===
+                    key
+                );
+
+
+              return (
+                <Pressable
+                  key={key}
+                  onPress={() =>
+                    setSelectedDate(
+                      date
+                    )
+                  }
+                  style={
+                    styles.dateItem
+                  }
+                >
+
+                  <Text
+                    style={[
+                      styles.dayName,
+                      {
+                        color:
+                          selected
+                            ? theme.primary
+                            : theme.textMuted,
+                      },
+                    ]}
+                  >
+                    {date.toLocaleDateString(
+                      "en-US",
+                      {
+                        weekday:
+                          "short",
+                      }
+                    )}
+                  </Text>
+
+
+                  <View
+                    style={[
+                      styles.dayCircle,
+                      {
+                        backgroundColor:
+                          selected
+                            ? theme.primary
+                            : "transparent",
+
+                        borderColor:
+                          selected
+                            ? theme.primary
+                            : "transparent",
+                      },
+                    ]}
+                  >
+
+                    <Text
+                      style={[
+                        styles.dayNumber,
+                        {
+                          color:
+                            selected
+                              ? "#FFFFFF"
+                              : theme.text,
+                        },
+                      ]}
+                    >
+                      {date.getDate()}
+                    </Text>
+
+                  </View>
+
+
+                  <View
+                    style={[
+                      styles.dot,
+                      {
+                        backgroundColor:
+                          hasReminder
+                            ? theme.primary
+                            : "transparent",
+                      },
+                    ]}
+                  />
+
+                </Pressable>
+              );
+            }
+          )}
+
         </ScrollView>
 
-        {/* Today */}
 
-        <TimelineSection
-          title="Today"
-          count="2"
-          items={[
-            reminders[0],
-            {
-              title: "Credit Card Payment",
-              subtitle: "Due today",
-              category: "Payment",
-              color: "#7C5CFF",
-              icon: "card-outline",
-            },
-          ]}
-          theme={theme}
-        />
+        {/* =================================================
+            SELECTED DAY
+        ================================================= */}
 
-        {/* This Week */}
+        <View
+          style={
+            styles.selectedHeader
+          }
+        >
 
-        <TimelineSection
-          title="This Week"
-          count="2"
-          items={[
-            reminders[1],
-            reminders[3],
-          ]}
-          theme={theme}
-        />
+          <View>
 
-        {/* Upcoming */}
+            <Text
+              style={[
+                styles.selectedTitle,
+                {
+                  color:
+                    theme.text,
+                },
+              ]}
+            >
+              {selectedDate.toLocaleDateString(
+                "en-IN",
+                {
+                  weekday:
+                    "long",
 
-        <TimelineSection
-          title="Upcoming"
-          count="3"
-          items={[
-            reminders[2],
-            upcoming[2],
-            {
-              title: "Domain Renewal",
-              subtitle: "45 days remaining",
-              category: "Subscription",
-              color: "#4D7CFE",
-              icon: "globe-outline",
-            },
-          ]}
-          theme={theme}
-        />
+                  day:
+                    "numeric",
+
+                  month:
+                    "long",
+                }
+              )}
+            </Text>
+
+
+            <Text
+              style={[
+                styles.selectedSubtitle,
+                {
+                  color:
+                    theme.textSecondary,
+                },
+              ]}
+            >
+              {selectedReminders.length ===
+              0
+                ? "A quiet day."
+                : `${selectedReminders.length} ${
+                    selectedReminders.length ===
+                    1
+                      ? "thing"
+                      : "things"
+                  } on your radar`}
+            </Text>
+
+          </View>
+
+
+          <Text
+            style={[
+              styles.selectedCount,
+              {
+                color:
+                  theme.primary,
+              },
+            ]}
+          >
+            {selectedReminders.length}
+          </Text>
+
+        </View>
+
+
+        {/* =================================================
+            EMPTY
+        ================================================= */}
+
+        {selectedReminders.length ===
+        0 ? (
+
+          <View
+            style={[
+              styles.empty,
+              {
+                borderColor:
+                  theme.divider,
+              },
+            ]}
+          >
+
+            <Text
+              style={[
+                styles.emptyMark,
+                {
+                  color:
+                    theme.primary,
+                },
+              ]}
+            >
+              ✦
+            </Text>
+
+            <Text
+              style={[
+                styles.emptyTitle,
+                {
+                  color:
+                    theme.text,
+                },
+              ]}
+            >
+              Nothing scheduled
+            </Text>
+
+            <Text
+              style={[
+                styles.emptyText,
+                {
+                  color:
+                    theme.textSecondary,
+                },
+              ]}
+            >
+              Enjoy the space.
+            </Text>
+
+          </View>
+
+        ) : (
+
+          selectedReminders.map(
+            (item) => {
+
+              const days =
+                daysUntil(
+                  item.dueDate
+                );
+
+
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.item,
+                    {
+                      borderBottomColor:
+                        theme.divider,
+                    },
+                  ]}
+                >
+
+                  <View
+                    style={[
+                      styles.itemDot,
+                      {
+                        backgroundColor:
+                          days < 0
+                            ? theme.danger
+                            : theme.primary,
+                      },
+                    ]}
+                  />
+
+
+                  <View
+                    style={
+                      styles.itemInfo
+                    }
+                  >
+
+                    <Text
+                      style={[
+                        styles.itemTitle,
+                        {
+                          color:
+                            theme.text,
+                        },
+                      ]}
+                    >
+                      {item.title}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.itemMeta,
+                        {
+                          color:
+                            theme.textSecondary,
+                        },
+                      ]}
+                    >
+                      {item.category}
+                      {" · "}
+                      {getDueLabel(
+                        item.dueDate
+                      )}
+                    </Text>
+
+                  </View>
+
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={17}
+                    color={
+                      theme.textMuted
+                    }
+                  />
+
+                </View>
+              );
+            }
+          )
+
+        )}
 
       </ScrollView>
-    </View>
-  );
-}
-
-
-/* =========================================================
-   TIMELINE SECTION
-   ========================================================= */
-
-function TimelineSection({
-  title,
-  count,
-  items,
-  theme,
-}) {
-  return (
-    <View style={{ marginBottom: 22 }}>
-
-      <View style={styles.timelineSectionTitle}>
-        <Text
-          style={[
-            styles.sectionTitle,
-            { color: theme.text },
-          ]}
-        >
-          {title}
-        </Text>
-
-        <View style={styles.countBadge}>
-          <Text style={styles.countText}>
-            {count}
-          </Text>
-        </View>
-      </View>
-
-      {items.map((item, index) => (
-        <ReminderCard
-          key={index}
-          reminder={{
-            ...item,
-            id: `${title}-${index}`,
-            urgency:
-              item.subtitle?.includes("today")
-                ? "urgent"
-                : "normal",
-          }}
-          theme={theme}
-        />
-      ))}
 
     </View>
   );
 }
+
+
+const styles =
+  StyleSheet.create({
+
+    root: {
+      flex: 1,
+      backgroundColor:
+        "transparent",
+    },
+
+
+    content: {
+      paddingHorizontal: 23,
+      paddingTop: 21,
+      paddingBottom: 110,
+    },
+
+
+    kicker: {
+      fontSize: 9,
+      fontWeight: "800",
+      letterSpacing: 1.5,
+    },
+
+
+    headerRow: {
+      marginTop: 4,
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent:
+        "space-between",
+    },
+
+
+    title: {
+      fontSize: 32,
+      lineHeight: 37,
+      fontWeight: "800",
+      letterSpacing: -1.3,
+    },
+
+
+    subtitle: {
+      maxWidth: 265,
+      marginTop: 4,
+      fontSize: 12,
+      lineHeight: 18,
+    },
+
+
+    dateStrip: {
+      paddingTop: 25,
+      paddingBottom: 4,
+      paddingRight: 15,
+      gap: 16,
+    },
+
+
+    dateItem: {
+      width: 39,
+      alignItems: "center",
+    },
+
+
+    dayName: {
+      fontSize: 10,
+      fontWeight: "700",
+      marginBottom: 7,
+    },
+
+
+    dayCircle: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+    },
+
+
+    dayNumber: {
+      fontSize: 16,
+      fontWeight: "800",
+    },
+
+
+    dot: {
+      width: 4,
+      height: 4,
+      borderRadius: 2,
+      marginTop: 6,
+    },
+
+
+    selectedHeader: {
+      marginTop: 28,
+      marginBottom: 8,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent:
+        "space-between",
+    },
+
+
+    selectedTitle: {
+      fontSize: 20,
+      fontWeight: "800",
+      letterSpacing: -0.4,
+    },
+
+
+    selectedSubtitle: {
+      marginTop: 3,
+      fontSize: 11,
+    },
+
+
+    selectedCount: {
+      fontSize: 24,
+      fontWeight: "800",
+    },
+
+
+    empty: {
+      minHeight: 130,
+      borderTopWidth: 1,
+      borderBottomWidth: 1,
+      alignItems: "center",
+      justifyContent:
+        "center",
+    },
+
+
+    emptyMark: {
+      fontSize: 24,
+    },
+
+
+    emptyTitle: {
+      marginTop: 5,
+      fontSize: 14,
+      fontWeight: "800",
+    },
+
+
+    emptyText: {
+      marginTop: 2,
+      fontSize: 10.5,
+    },
+
+
+    item: {
+      minHeight: 77,
+      borderBottomWidth: 1,
+      flexDirection: "row",
+      alignItems: "center",
+    },
+
+
+    itemDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      marginRight: 13,
+    },
+
+
+    itemInfo: {
+      flex: 1,
+    },
+
+
+    itemTitle: {
+      fontSize: 14,
+      fontWeight: "800",
+    },
+
+
+    itemMeta: {
+      marginTop: 4,
+      fontSize: 10.5,
+    },
+
+  });
