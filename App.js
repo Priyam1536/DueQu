@@ -1,124 +1,61 @@
 import React, { useState } from "react";
-
-import {
-  StatusBar,
-} from "react-native";
-import {
-  SafeAreaProvider,
-  SafeAreaView,
-} from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
+import { View } from "react-native";
 
 import SplashScreen from "./screens/SplashScreen";
-import LoginScreen from "./screens/LoginScreen";
-import HomeScreen from "./screens/HomeScreen";
-import AddReminderScreen from "./screens/AddReminderScreen";
-import TimelineScreen from "./screens/TimelineScreen";
-import ProfileScreen from "./screens/ProfileScreen";
-
-import BottomNavigation from "./components/BottomNavigation";
-
-import {
-  lightTheme,
-  darkTheme,
-} from "./theme/theme";
-
-import { styles } from "./theme/styles";
+import OnboardingScreen from "./screens/onboarding/OnboardingScreen";
+import LoginScreen from "./screens/auth/LoginScreen";
 
 export default function App() {
-  const [screen, setScreen] = useState("splash");
-  const [darkMode, setDarkMode] = useState(false);
-  
+  const [currentScreen, setCurrentScreen] = useState("splash");
 
-  const theme = darkMode
-    ? darkTheme
-    : lightTheme;
-
-    if (screen === "splash") {
-  return (
-    <SplashScreen
-      onFinish={() => setScreen("login")}
-    />
-  );
-}
-
-  if (screen === "login") {
+  if (currentScreen === "splash") {
     return (
-      <SafeAreaProvider>
+      <>
         <StatusBar
-          barStyle={
-            darkMode
-              ? "light-content"
-              : "dark-content"
-          }
+          style="dark"
+          backgroundColor="#F8F7FF"
+          translucent
         />
 
-        <SafeAreaView
-          style={styles.safeArea}
-          edges={["top", "left", "right"]}
-        >
-          <LoginScreen
-            theme={theme}
-            onLogin={() => setScreen("home")}
-          />
-        </SafeAreaView>
-      </SafeAreaProvider>
+        <SplashScreen
+          onFinish={() => {
+            setCurrentScreen("onboarding");
+          }}
+        />
+      </>
+    );
+  }
+
+  if (currentScreen === "onboarding") {
+    return (
+      <>
+        <StatusBar
+          style="dark"
+          backgroundColor="#F8F7FF"
+          translucent
+        />
+
+        <OnboardingScreen
+          onFinish={() => {
+            setCurrentScreen("login");
+          }}
+        />
+      </>
     );
   }
 
   return (
-    <SafeAreaProvider>
+    <>
       <StatusBar
-        barStyle={
-          darkMode
-            ? "light-content"
-            : "dark-content"
-        }
+        style="dark"
+        backgroundColor="#F8F7FF"
+        translucent
       />
 
-      <SafeAreaView
-        style={[
-          styles.safeArea,
-          {
-            backgroundColor:
-              theme.background,
-          },
-        ]}
-        edges={["top", "left", "right"]}
-      >
-        {screen === "home" && (
-          <HomeScreen
-            theme={theme}
-            onAdd={() => setScreen("add")}
-          />
-        )}
-
-        {screen === "timeline" && (
-          <TimelineScreen
-            theme={theme}
-          />
-        )}
-
-        {screen === "add" && (
-          <AddReminderScreen
-            theme={theme}
-          />
-        )}
-
-        {screen === "profile" && (
-          <ProfileScreen
-            theme={theme}
-            darkMode={darkMode}
-            setDarkMode={setDarkMode}
-          />
-        )}
-
-        <BottomNavigation
-          active={screen}
-          setScreen={setScreen}
-          theme={theme}
-        />
-      </SafeAreaView>
-    </SafeAreaProvider>
+      <View style={{ flex: 1 }}>
+        <LoginScreen />
+      </View>
+    </>
   );
-  
-} 
+}

@@ -1,917 +1,1305 @@
-import { StyleSheet } from "react-native";
+import {
+  StyleSheet,
+  Dimensions,
+} from "react-native";
+
+
+const {
+  width,
+  height,
+} = Dimensions.get("window");
+
 
 export const styles = StyleSheet.create({
+
+  /* =====================================================
+     GENERAL
+  ===================================================== */
+
   safeArea: {
-flex: 1,
-},
+    flex: 1,
+  },
 
-flex: {
-flex: 1,
-},
 
-/* ---------- LOGIN ---------- */
-
-loginContainer: {
-flex: 1,
-},
-
-loginSafe: {
-flex: 1,
-},
-
-loginContent: {
-paddingHorizontal: 24,
-paddingBottom: 40,
-},
-
-loginBlobTop: {
-position: "absolute",
-width: 190,
-height: 190,
-borderRadius: 100,
-backgroundColor: "#D8CEFF",
-top: -90,
-right: -70,
-opacity: 0.65,
-},
-
-loginBlobBottom: {
-position: "absolute",
-width: 210,
-height: 210,
-borderRadius: 120,
-backgroundColor: "#E6D8FF",
-bottom: -100,
-left: -80,
-opacity: 0.55,
-},
-
-loginBack: {
-marginTop: 15,
-marginBottom: 65,
-},
-
-loginHeader: {
-alignItems: "center",
-marginBottom: 28,
-},
-
-loginTitle: {
-fontSize: 29,
-fontWeight: "800",
-color: "#17171C",
-},
-
-loginSubtitle: {
-fontSize: 14,
-color: "#777783",
-marginTop: 7,
-},
-
-authSwitcher: {
-flexDirection: "row",
-alignSelf: "center",
-backgroundColor: "#EEECF7",
-borderRadius: 25,
-padding: 4,
-marginBottom: 25,
-},
-
-authActive: {
-backgroundColor: "#202027",
-paddingHorizontal: 27,
-paddingVertical: 10,
-borderRadius: 22,
-},
-
-authActiveText: {
-color: "#FFFFFF",
-fontWeight: "700",
-},
-
-authInactiveText: {
-color: "#676473",
-paddingHorizontal: 27,
-paddingVertical: 10,
-},
-
-inputContainer: {
-height: 56,
-borderRadius: 28,
-borderWidth: 1,
-borderColor: "#DEDCEA",
-backgroundColor: "rgba(255,255,255,0.75)",
-flexDirection: "row",
-alignItems: "center",
-paddingHorizontal: 18,
-marginBottom: 12,
-},
-
-input: {
-flex: 1,
-marginLeft: 12,
-fontSize: 15,
-color: "#17171C",
-},
-
-loginOptions: {
-flexDirection: "row",
-justifyContent: "space-between",
-alignItems: "center",
-marginVertical: 8,
-},
-
-keepSigned: {
-flexDirection: "row",
-alignItems: "center",
-},
-
-checkCircle: {
-width: 18,
-height: 18,
-borderRadius: 9,
-backgroundColor: "#684FFF",
-alignItems: "center",
-justifyContent: "center",
-marginRight: 7,
-},
-
-smallText: {
-fontSize: 12,
-color: "#6F6D7B",
-},
-
-forgotText: {
-fontSize: 12,
-color: "#6355FF",
-fontWeight: "600",
-},
-
-loginButton: {
-height: 58,
-borderRadius: 29,
-flexDirection: "row",
-justifyContent: "center",
-alignItems: "center",
-gap: 10,
-marginTop: 18,
-},
-
-loginButtonText: {
-color: "#FFFFFF",
-fontSize: 16,
-fontWeight: "700",
-},
-
-dividerRow: {
-flexDirection: "row",
-alignItems: "center",
-marginVertical: 24,
-},
-
-divider: {
-flex: 1,
-height: 1,
-backgroundColor: "#DDD9E8",
-},
-
-orText: {
-marginHorizontal: 12,
-color: "#898694",
-fontSize: 12,
-},
-
-googleButton: {
-height: 56,
-borderRadius: 28,
-borderWidth: 1,
-borderColor: "#DEDCEA",
-backgroundColor: "rgba(255,255,255,0.72)",
-flexDirection: "row",
-justifyContent: "center",
-alignItems: "center",
-gap: 10,
-},
-
-googleG: {
-fontSize: 21,
-fontWeight: "800",
-color: "#4285F4",
-},
-
-googleText: {
-color: "#33313C",
-fontWeight: "600",
-},
-
-terms: {
-textAlign: "center",
-color: "#8A8794",
-fontSize: 11,
-lineHeight: 18,
-marginTop: 25,
-},
-
-termsBold: {
-color: "#5D54A7",
-fontWeight: "600",
-},
-
-/* ---------- HOME ---------- */
-
-homeContent: {
-paddingHorizontal: 18,
-paddingTop: 14,
-},
-
-homeHeader: {
-flexDirection: "row",
-justifyContent: "space-between",
-alignItems: "flex-start",
-},
-
-brand: {
-fontSize: 27,
-fontWeight: "800",
-letterSpacing: -1,
-},
-
-brandAccent: {
-color: "#684FFF",
-},
-
-greeting: {
-fontSize: 20,
-fontWeight: "800",
-marginTop: 20,
-},
-
-greetingSub: {
-fontSize: 13,
-marginTop: 5,
-},
-
-headerActions: {
-flexDirection: "row",
-alignItems: "center",
-gap: 10,
-},
-
-iconButton: {
-position: "relative",
-padding: 5,
-},
-
-notificationDot: {
-position: "absolute",
-width: 6,
-height: 6,
-borderRadius: 3,
-backgroundColor: "#FF4D4D",
-top: 4,
-right: 5,
-},
-
-avatar: {
-width: 38,
-height: 38,
-borderRadius: 19,
-backgroundColor: "#D9D1FF",
-alignItems: "center",
-justifyContent: "center",
-},
-
-avatarText: {
-fontSize: 15,
-fontWeight: "800",
-color: "#5B48D7",
-},
-
-searchContainer: {
-height: 48,
-borderRadius: 14,
-borderWidth: 1,
-flexDirection: "row",
-alignItems: "center",
-paddingHorizontal: 14,
-marginTop: 20,
-},
-
-searchInput: {
-flex: 1,
-marginHorizontal: 10,
-fontSize: 12,
-},
-
-statsRow: {
-flexDirection: "row",
-gap: 8,
-marginTop: 14,
-},
-
-statCard: {
-flex: 1,
-minHeight: 95,
-borderRadius: 15,
-borderWidth: 1,
-alignItems: "center",
-justifyContent: "center",
-},
-
-statIcon: {
-width: 30,
-height: 30,
-borderRadius: 10,
-alignItems: "center",
-justifyContent: "center",
-marginBottom: 5,
-},
-
-statNumber: {
-fontSize: 18,
-fontWeight: "800",
-},
-
-statLabel: {
-fontSize: 9,
-marginTop: 2,
-},
-
-sectionHeader: {
-flexDirection: "row",
-alignItems: "center",
-justifyContent: "space-between",
-marginTop: 25,
-marginBottom: 10,
-},
-
-sectionTitleRow: {
-flexDirection: "row",
-alignItems: "center",
-gap: 7,
-},
-
-sectionTitle: {
-fontSize: 15,
-fontWeight: "800",
-},
-
-countBadge: {
-minWidth: 20,
-height: 20,
-borderRadius: 10,
-backgroundColor: "#EFECFF",
-alignItems: "center",
-justifyContent: "center",
-paddingHorizontal: 6,
-},
-
-countText: {
-color: "#684FFF",
-fontSize: 10,
-fontWeight: "800",
-},
-
-viewAll: {
-color: "#684FFF",
-fontSize: 12,
-fontWeight: "600",
-},
-
-reminderCard: {
-minHeight: 64,
-borderRadius: 13,
-borderWidth: 1,
-flexDirection: "row",
-alignItems: "center",
-paddingHorizontal: 12,
-marginBottom: 8,
-overflow: "hidden",
-},
-
-reminderAccent: {
-width: 3,
-position: "absolute",
-left: 0,
-top: 0,
-bottom: 0,
-},
-
-reminderIcon: {
-width: 38,
-height: 38,
-borderRadius: 12,
-alignItems: "center",
-justifyContent: "center",
-marginLeft: 4,
-},
-
-reminderInfo: {
-flex: 1,
-marginLeft: 10,
-},
-
-reminderTitle: {
-fontSize: 13,
-fontWeight: "700",
-},
-
-reminderSubtitle: {
-fontSize: 11,
-marginTop: 4,
-},
-
-reminderRight: {
-flexDirection: "row",
-alignItems: "center",
-gap: 7,
-},
-
-categoryPill: {
-paddingHorizontal: 9,
-paddingVertical: 5,
-borderRadius: 10,
-},
-
-categoryText: {
-fontSize: 9,
-fontWeight: "600",
-},
-
-floatingButton: {
-position: "absolute",
-right: 20,
-bottom: 78,
-borderRadius: 30,
-elevation: 8,
-shadowColor: "#684FFF",
-shadowOpacity: 0.25,
-shadowRadius: 10,
-shadowOffset: {
-width: 0,
-height: 5,
-},
-},
-
-floatingGradient: {
-width: 56,
-height: 56,
-borderRadius: 28,
-alignItems: "center",
-justifyContent: "center",
-},
-
-/* ---------- ADD ---------- */
-
-addContent: {
-paddingHorizontal: 20,
-paddingTop: 12,
-},
-
-screenTitleRow: {
-flexDirection: "row",
-alignItems: "center",
-justifyContent: "space-between",
-marginBottom: 20,
-},
-
-screenTitle: {
-fontSize: 18,
-fontWeight: "800",
-},
-
-uploadBox: {
-borderRadius: 17,
-borderWidth: 1,
-borderStyle: "dashed",
-padding: 22,
-alignItems: "center",
-},
-
-uploadIcon: {
-width: 52,
-height: 52,
-borderRadius: 18,
-backgroundColor: "#F0ECFF",
-alignItems: "center",
-justifyContent: "center",
-marginBottom: 12,
-},
-
-uploadTitle: {
-fontSize: 15,
-fontWeight: "800",
-},
-
-uploadDescription: {
-fontSize: 11,
-lineHeight: 17,
-textAlign: "center",
-marginTop: 7,
-maxWidth: 270,
-},
-
-uploadButton: {
-backgroundColor: "#684FFF",
-paddingHorizontal: 24,
-paddingVertical: 9,
-borderRadius: 18,
-marginTop: 14,
-},
-
-uploadButtonText: {
-color: "#FFFFFF",
-fontWeight: "700",
-fontSize: 12,
-},
-
-uploadFormats: {
-fontSize: 9,
-marginTop: 8,
-},
-
-orRow: {
-flexDirection: "row",
-alignItems: "center",
-marginVertical: 18,
-},
-
-orLine: {
-flex: 1,
-height: 1,
-backgroundColor: "#E2E0E8",
-},
-
-orLabel: {
-fontSize: 10,
-marginHorizontal: 10,
-},
-
-formGroup: {
-marginBottom: 13,
-},
-
-formLabel: {
-fontSize: 11,
-fontWeight: "700",
-marginBottom: 5,
-},
-
-formHint: {
-fontSize: 10,
-marginTop: -2,
-marginBottom: 9,
-},
-
-formInput: {
-minHeight: 47,
-borderWidth: 1,
-borderRadius: 11,
-flexDirection: "row",
-alignItems: "center",
-paddingHorizontal: 12,
-},
-
-multiline: {
-minHeight: 70,
-alignItems: "flex-start",
-paddingTop: 12,
-},
-
-formInputText: {
-flex: 1,
-fontSize: 12,
-},
-
-optionRow: {
-flexDirection: "row",
-alignItems: "center",
-marginBottom: 9,
-},
-
-checkbox: {
-width: 18,
-height: 18,
-borderRadius: 5,
-borderWidth: 1.5,
-marginRight: 9,
-alignItems: "center",
-justifyContent: "center",
-},
-
-checkboxActive: {
-backgroundColor: "#684FFF",
-borderColor: "#684FFF",
-},
-
-optionText: {
-fontSize: 12,
-},
-
-saveButton: {
-height: 48,
-borderRadius: 12,
-backgroundColor: "#684FFF",
-alignItems: "center",
-justifyContent: "center",
-marginTop: 10,
-},
-
-saveButtonText: {
-color: "#FFFFFF",
-fontWeight: "800",
-fontSize: 13,
-},
-
-/* ---------- TIMELINE ---------- */
-
-timelineContent: {
-padding: 20,
-paddingBottom: 100,
-},
-
-timelineHeader: {
-flexDirection: "row",
-justifyContent: "space-between",
-alignItems: "center",
-marginBottom: 20,
-},
-
-timelineTitle: {
-fontSize: 24,
-fontWeight: "800",
-},
-
-timelineActions: {
-flexDirection: "row",
-gap: 18,
-},
-
-dayBox: {
-width: 48,
-height: 65,
-borderRadius: 14,
-alignItems: "center",
-justifyContent: "center",
-marginRight: 8,
-},
-
-activeDay: {
-backgroundColor: "#684FFF",
-},
-
-dayName: {
-fontSize: 10,
-color: "#777783",
-},
-
-dayDate: {
-fontSize: 15,
-fontWeight: "800",
-color: "#17171C",
-marginTop: 4,
-},
-
-timelineSectionTitle: {
-flexDirection: "row",
-alignItems: "center",
-gap: 7,
-marginBottom: 9,
-},
-
-/* ---------- PROFILE ---------- */
-
-profileContent: {
-padding: 20,
-paddingBottom: 100,
-},
-
-profileHeader: {
-flexDirection: "row",
-justifyContent: "space-between",
-alignItems: "center",
-marginBottom: 20,
-},
-
-profileTitle: {
-fontSize: 24,
-fontWeight: "800",
-},
-
-profileCard: {
-minHeight: 82,
-borderRadius: 16,
-borderWidth: 1,
-padding: 14,
-flexDirection: "row",
-alignItems: "center",
-},
-
-profileAvatar: {
-width: 53,
-height: 53,
-borderRadius: 27,
-backgroundColor: "#DDD6FF",
-alignItems: "center",
-justifyContent: "center",
-marginRight: 12,
-},
-
-profileAvatarText: {
-fontSize: 20,
-fontWeight: "800",
-color: "#624CE0",
-},
-
-profileName: {
-fontSize: 15,
-fontWeight: "800",
-},
-
-profileEmail: {
-fontSize: 11,
-marginTop: 4,
-},
-
-profileStats: {
-flexDirection: "row",
-borderWidth: 1,
-borderRadius: 15,
-marginTop: 10,
-paddingVertical: 14,
-},
-
-profileStat: {
-flex: 1,
-alignItems: "center",
-},
-
-profileStatNumber: {
-fontSize: 18,
-fontWeight: "800",
-},
-
-profileStatLabel: {
-fontSize: 9,
-marginTop: 3,
-},
-
-profileSectionTitle: {
-fontSize: 12,
-fontWeight: "800",
-marginBottom: 8,
-},
-
-profileSection: {
-borderWidth: 1,
-borderRadius: 15,
-overflow: "hidden",
-},
-
-profileRow: {
-minHeight: 52,
-paddingHorizontal: 15,
-flexDirection: "row",
-alignItems: "center",
-gap: 12,
-borderBottomWidth: 1,
-borderBottomColor: "#ECECF1",
-},
-
-profileRowTitle: {
-flex: 1,
-fontSize: 12,
-fontWeight: "600",
-},
-
-profileRowRight: {
-flexDirection: "row",
-alignItems: "center",
-gap: 7,
-},
-
-profileRowValue: {
-fontSize: 10,
-},
-
-logoutButton: {
-height: 52,
-borderRadius: 14,
-marginTop: 24,
-flexDirection: "row",
-alignItems: "center",
-justifyContent: "center",
-gap: 8,
-},
-
-logoutText: {
-color: "#FF4D4D",
-fontWeight: "700",
-fontSize: 13,
-},
-
-/* ---------- NAV ---------- */
-
-bottomNav: {
-height: 67,
-borderTopWidth: 1,
-flexDirection: "row",
-alignItems: "center",
-justifyContent: "space-around",
-},
-
-navItem: {
-alignItems: "center",
-justifyContent: "center",
-minWidth: 65,
-},
-
-navLabel: {
-fontSize: 9,
-marginTop: 3,
-fontWeight: "600",
-},
-
-  /* ---- SPLASH SCREEN ---- */
+  /* =====================================================
+     SPLASH
+  ===================================================== */
 
   splashContainer: {
     flex: 1,
+    backgroundColor: "#F8F7FF",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
 
+
+  splashBlobTop: {
+    position: "absolute",
+    width: width * 0.72,
+    height: width * 0.62,
+    top: -width * 0.35,
+    left: -width * 0.25,
+
+    backgroundColor: "#B9A0FF",
+
+    borderBottomRightRadius: width * 0.55,
+    borderBottomLeftRadius: width * 0.35,
+    borderTopRightRadius: width * 0.45,
+
+    opacity: 0.78,
+  },
+
+
+  splashBlobTopInner: {
+    position: "absolute",
+    width: width * 0.58,
+    height: width * 0.42,
+    top: -width * 0.2,
+    left: -width * 0.18,
+
+    backgroundColor: "#8B65F2",
+
+    borderBottomRightRadius: width * 0.4,
+
+    opacity: 0.14,
+  },
+
+
+  splashBlobBottom: {
+    position: "absolute",
+    width: width * 0.85,
+    height: width * 0.58,
+
+    right: -width * 0.42,
+    bottom: -width * 0.24,
+
+    backgroundColor: "#B8A0FF",
+
+    borderTopLeftRadius: width * 0.6,
+
+    opacity: 0.72,
+  },
+
+
+  splashBlobBottomInner: {
+    position: "absolute",
+    width: width * 0.62,
+    height: width * 0.42,
+
+    right: -width * 0.25,
+    bottom: -width * 0.1,
+
+    backgroundColor: "#7C55F2",
+
+    borderTopLeftRadius: width * 0.5,
+
+    opacity: 0.12,
+  },
+
+
   splashCenter: {
     alignItems: "center",
     justifyContent: "center",
+
+    marginTop: -height * 0.02,
   },
 
-  splashLogo: {
-    width: 76,
-    height: 76,
-    borderRadius: 24,
-    backgroundColor: "#7655FF",
-    alignItems: "center",
-    justifyContent: "center",
 
-    shadowColor: "#7655FF",
+  splashBrandGlow: {
+    position: "absolute",
+
+    width: width * 0.65,
+    height: 70,
+
+    borderRadius: 100,
+
+    backgroundColor: "#8A5CF6",
+
+    opacity: 0.35,
+
+    transform: [
+      {
+        scaleY: 0.45,
+      },
+    ],
+  },
+
+
+  splashTitle: {
+    fontSize: Math.min(
+      width * 0.14,
+      58
+    ),
+
+    lineHeight: Math.min(
+      width * 0.16,
+      64
+    ),
+
+    fontWeight: "800",
+
+    letterSpacing: -2.5,
+
+    color: "#09090D",
+
+    textShadowColor:
+      "rgba(112,71,232,0.12)",
+
+    textShadowOffset: {
+      width: 0,
+      height: 6,
+    },
+
+    textShadowRadius: 12,
+  },
+
+
+  splashTitleAccent: {
+    color: "#7047E8",
+
+    textShadowColor:
+      "rgba(112,71,232,0.28)",
+
+    textShadowOffset: {
+      width: 0,
+      height: 4,
+    },
+
+    textShadowRadius: 10,
+  },
+
+
+  splashTagline: {
+    marginTop: 13,
+
+    fontSize: 24,
+
+    fontWeight: "400",
+
+    fontStyle: "italic",
+
+    color: "#24222C",
+
+    letterSpacing: -0.6,
+
+    textShadowColor:
+      "rgba(112,71,232,0.16)",
+
+    textShadowOffset: {
+      width: 0,
+      height: 4,
+    },
+
+    textShadowRadius: 8,
+  },
+
+
+  splashTaglineUnderline: {
+    width: width * 0.53,
+
+    height: 4,
+
+    marginTop: 5,
+
+    backgroundColor: "#B795FF",
+
+    borderRadius: 100,
+
+    transform: [
+      {
+        rotate: "-2deg",
+      },
+    ],
+
+    opacity: 0.8,
+  },
+
+
+  splashBottomText: {
+    position: "absolute",
+
+    bottom: height * 0.12,
+
+    width: width * 0.7,
+
+    textAlign: "center",
+
+    fontSize: 16,
+
+    lineHeight: 25,
+
+    fontWeight: "500",
+
+    color: "#292448",
+  },
+
+
+  loadingRing: {
+    position: "absolute",
+
+    bottom: height * 0.075,
+
+    width: 34,
+    height: 34,
+
+    borderRadius: 17,
+
+    borderWidth: 3,
+
+    borderColor: "#7047E8",
+
+    borderTopColor:
+      "transparent",
+  },
+
+
+  /* =====================================================
+     ONBOARDING ROOT
+  ===================================================== */
+
+  onboardingRoot: {
+    flex: 1,
+
+    backgroundColor: "#F8F7FF",
+
+    overflow: "hidden",
+  },
+
+
+  onboardingBackground: {
+    ...StyleSheet.absoluteFillObject,
+
+    zIndex: 0,
+  },
+
+
+  onboardingGradient: {
+    flex: 1,
+  },
+
+
+  onboardingBlobTop: {
+    position: "absolute",
+
+    width: width * 0.75,
+    height: width * 0.55,
+
+    top: -width * 0.27,
+    left: -width * 0.22,
+
+    backgroundColor: "#A986FF",
+
+    borderBottomRightRadius:
+      width * 0.55,
+
+    borderBottomLeftRadius:
+      width * 0.25,
+
+    opacity: 0.62,
+  },
+
+
+  onboardingBlobTopSoft: {
+    position: "absolute",
+
+    width: width * 0.5,
+    height: width * 0.35,
+
+    top: -width * 0.1,
+    left: -width * 0.1,
+
+    backgroundColor: "#C4B3FF",
+
+    borderBottomRightRadius:
+      width * 0.4,
+
+    opacity: 0.2,
+  },
+
+
+  onboardingBlobBottom: {
+    position: "absolute",
+
+    width: width * 0.68,
+    height: width * 0.4,
+
+    right: -width * 0.35,
+    bottom: -width * 0.17,
+
+    backgroundColor: "#C0A9FF",
+
+    borderTopLeftRadius:
+      width * 0.5,
+
+    opacity: 0.6,
+  },
+
+
+  /* =====================================================
+     FIXED TOP
+  ===================================================== */
+
+  onboardingTop: {
+    position: "absolute",
+
+    top: 0,
+    left: 0,
+    right: 0,
+
+    zIndex: 20,
+
+    minHeight: height * 0.23,
+  },
+
+
+  onboardingTitle: {
+    position: "absolute",
+
+    left: 30,
+
+    top: height * 0.075,
+
+    maxWidth: width * 0.76,
+  },
+
+
+  onboardingTitleBlack: {
+    fontSize: Math.min(
+      width * 0.092,
+      43
+    ),
+
+    lineHeight: Math.min(
+      width * 0.105,
+      48
+    ),
+
+    fontWeight: "800",
+
+    letterSpacing: -1.5,
+
+    color: "#09090D",
+  },
+
+
+  onboardingTitlePurple: {
+    fontSize: Math.min(
+      width * 0.092,
+      43
+    ),
+
+    lineHeight: Math.min(
+      width * 0.105,
+      48
+    ),
+
+    fontWeight: "800",
+
+    fontStyle: "italic",
+
+    letterSpacing: -1.5,
+
+    color: "#7047E8",
+  },
+
+
+  highlightWordContainer: {
+    alignSelf: "flex-start",
+
+    position: "relative",
+  },
+
+
+  shortUnderline: {
+    position: "absolute",
+
+    left: 0,
+
+    right: 0,
+
+    bottom: -1,
+
+    height: 3,
+
+    backgroundColor: "#7047E8",
+
+    borderRadius: 100,
+
+    transform: [
+      {
+        rotate: "-1.2deg",
+      },
+    ],
+  },
+
+
+  mattersHighlight: {
+    alignSelf: "flex-start",
+
+    position: "relative",
+
+    marginTop: 0,
+  },
+
+
+  mattersCircle: {
+    position: "absolute",
+
+    left: -16,
+
+    right: -20,
+
+    top: -13,
+
+    bottom: -13,
+
+    borderWidth: 3,
+
+    borderColor: "#7047E8",
+
+    borderRadius: 999,
+
+    transform: [
+      {
+        rotate: "-5deg",
+      },
+    ],
+
+    zIndex: -1,
+  },
+
+
+  skipButton: {
+    position: "absolute",
+
+    right: 28,
+
+    top: height * 0.075,
+
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+  },
+
+
+  skipText: {
+    fontSize: 17,
+
+    fontWeight: "700",
+
+    color: "#0B0B10",
+  },
+
+
+  /* =====================================================
+     ARTWORK WINDOW
+  ===================================================== */
+
+  onboardingArtworkWindow: {
+    position: "absolute",
+
+    left: 0,
+    right: 0,
+
+    top: height * 0.22,
+
+    bottom: height * 0.19,
+
+    zIndex: 5,
+
+    overflow: "hidden",
+  },
+
+
+  artworkPage: {
+    width: width,
+
+    height: "100%",
+
+    position: "relative",
+
+    overflow: "hidden",
+  },
+
+
+  artworkGlowLarge: {
+    position: "absolute",
+
+    width: width * 1.35,
+    height: width * 1.35,
+
+    borderRadius:
+      width * 0.7,
+
+    backgroundColor: "#EDE7FF",
+
+    opacity: 0.9,
+
+    left:
+      width * 0.5 -
+      width * 0.675,
+
+    top:
+      height * 0.16,
+
+    borderWidth: 1,
+
+    borderColor:
+      "rgba(112,71,232,0.04)",
+  },
+
+
+  /* =====================================================
+     SLIDE 1
+  ===================================================== */
+
+  slideOneCards: {
+    position: "absolute",
+
+    left: width * 0.065,
+
+    top: height * 0.19,
+
+    width: width * 0.62,
+
+    gap: 18,
+  },
+
+
+  glassCard: {
+    backgroundColor:
+      "rgba(255,255,255,0.88)",
+
+    borderRadius: 25,
+
+    borderWidth: 1,
+
+    borderColor:
+      "rgba(255,255,255,0.95)",
+
+    shadowColor: "#6E55B5",
+
     shadowOffset: {
       width: 0,
       height: 8,
     },
-    shadowOpacity: 0.25,
-    shadowRadius: 18,
-    elevation: 8,
+
+    shadowOpacity: 0.13,
+
+    shadowRadius: 16,
+
+    elevation: 6,
+
+    flexDirection: "row",
+
+    alignItems: "center",
   },
 
-  splashTitle: {
-    marginTop: 20,
-    fontSize: 38,
+
+  amazonCard: {
+    width: width * 0.57,
+
+    minHeight: 92,
+
+    paddingHorizontal: 18,
+
+    transform: [
+      {
+        rotate: "-2deg",
+      },
+    ],
+  },
+
+
+  netflixCard: {
+    width: width * 0.57,
+
+    minHeight: 92,
+
+    paddingHorizontal: 18,
+
+    transform: [
+      {
+        rotate: "-1deg",
+      },
+    ],
+  },
+
+
+  electricityCard: {
+    width: width * 0.62,
+
+    minHeight: 92,
+
+    paddingHorizontal: 18,
+
+    alignSelf: "flex-end",
+
+    transform: [
+      {
+        rotate: "1.5deg",
+      },
+    ],
+  },
+
+
+  brandIcon: {
+    width: 58,
+    height: 58,
+
+    borderRadius: 17,
+
+    alignItems: "center",
+    justifyContent: "center",
+
+    marginRight: 15,
+  },
+
+
+  amazonIcon: {
+    backgroundColor: "#FFB800",
+  },
+
+
+  netflixIcon: {
+    backgroundColor: "#08080A",
+  },
+
+
+  electricityIcon: {
+    backgroundColor: "#FF5648",
+  },
+
+
+  amazonLetter: {
+    fontSize: 34,
+
     fontWeight: "800",
-    letterSpacing: -1.5,
+
+    color: "#080808",
+  },
+
+
+  netflixLetter: {
+    fontSize: 31,
+
+    fontWeight: "800",
+
+    color: "#E50914",
+  },
+
+
+  cardTitle: {
+    fontSize: 17,
+
+    fontWeight: "800",
+
+    color: "#141319",
+
+    marginBottom: 2,
+  },
+
+
+  cardSubtitle: {
+    fontSize: 15,
+
+    fontWeight: "600",
+
+    color: "#73717D",
+
+    marginBottom: 2,
+  },
+
+
+  cardMeta: {
+    fontSize: 14,
+
+    fontWeight: "500",
+
+    color: "#85828E",
+  },
+
+
+  airpodsImage: {
+    position: "absolute",
+
+    width: width * 0.28,
+
+    height: width * 0.3,
+
+    right: width * 0.04,
+
+    top: height * 0.36,
+
+    transform: [
+      {
+        rotate: "-7deg",
+      },
+    ],
+  },
+
+
+  categoryPills: {
+    position: "absolute",
+
+    left: width * 0.08,
+
+    right: width * 0.08,
+
+    bottom: 4,
+
+    flexDirection: "row",
+
+    flexWrap: "wrap",
+
+    justifyContent: "center",
+
+    gap: 9,
+  },
+
+
+  categoryPill: {
+    flexDirection: "row",
+
+    alignItems: "center",
+
+    paddingHorizontal: 15,
+
+    paddingVertical: 9,
+
+    borderRadius: 999,
+
+    backgroundColor:
+      "rgba(255,255,255,0.72)",
+
+    borderWidth: 1,
+
+    borderColor:
+      "rgba(255,255,255,0.95)",
+
+    shadowColor: "#7562A8",
+
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+
+    shadowOpacity: 0.08,
+
+    shadowRadius: 8,
+
+    elevation: 2,
+  },
+
+
+  pillDot: {
+    width: 6,
+    height: 6,
+
+    borderRadius: 3,
+
+    backgroundColor: "#7047E8",
+
+    marginRight: 6,
+  },
+
+
+  categoryText: {
+    fontSize: 14,
+
+    fontWeight: "600",
+
+    color: "#565361",
+  },
+
+
+  /* =====================================================
+     SLIDE 2
+  ===================================================== */
+
+  phoneImage: {
+    position: "absolute",
+
+    width: width * 0.7,
+
+    height: height * 0.47,
+
+    alignSelf: "center",
+
+    top: height * 0.07,
+  },
+
+
+  notificationCard: {
+    position: "absolute",
+
+    left: width * 0.045,
+
+    right: width * 0.045,
+
+    top: height * 0.27,
+
+    minHeight: 105,
+
+    paddingHorizontal: 16,
+
+    paddingVertical: 14,
+
+    zIndex: 4,
+  },
+
+
+  notificationContent: {
+    flex: 1,
+  },
+
+
+  notificationTitle: {
+    fontSize: 16,
+
+    fontWeight: "800",
+
+    color: "#111116",
+
+    marginBottom: 4,
+  },
+
+
+  notificationText: {
+    fontSize: 16,
+
+    lineHeight: 21,
+
+    fontWeight: "700",
+
     color: "#17171C",
   },
 
-  splashTitleAccent: {
-    color: "#7655FF",
+
+  notificationNow: {
+    alignSelf: "flex-start",
+
+    fontSize: 13,
+
+    color: "#77747E",
   },
 
-  splashTagline: {
-    marginTop: 7,
+
+  featureRow: {
+    position: "absolute",
+
+    left: width * 0.07,
+
+    right: width * 0.07,
+
+    bottom: 5,
+
+    flexDirection: "row",
+
+    justifyContent: "space-between",
+  },
+
+
+  featureItem: {
+    alignItems: "center",
+
+    width: width * 0.27,
+  },
+
+
+  featureCircle: {
+    width: 70,
+    height: 70,
+
+    borderRadius: 35,
+
+    alignItems: "center",
+    justifyContent: "center",
+
+    backgroundColor:
+      "rgba(255,255,255,0.92)",
+
+    borderWidth: 1,
+
+    borderColor:
+      "rgba(255,255,255,1)",
+
+    shadowColor: "#7562A8",
+
+    shadowOffset: {
+      width: 0,
+      height: 6,
+    },
+
+    shadowOpacity: 0.1,
+
+    shadowRadius: 12,
+
+    elevation: 5,
+
+    marginBottom: 7,
+  },
+
+
+  featureText: {
+    fontSize: 14,
+
+    lineHeight: 19,
+
+    fontWeight: "700",
+
+    color: "#403D4B",
+
+    textAlign: "center",
+  },
+
+
+  /* =====================================================
+     SLIDE 3
+  ===================================================== */
+
+  lessChaos: {
+    position: "absolute",
+
+    left: width * 0.07,
+
+    top: height * 0.10,
+
+    fontSize: 20,
+
+    fontWeight: "700",
+
+    color: "#17161D",
+  },
+
+
+  lessChaosLine: {
+    position: "absolute",
+
+    left: width * 0.07,
+
+    top: height * 0.145,
+
+    width: width * 0.24,
+
+    height: 3,
+
+    borderRadius: 10,
+
+    backgroundColor: "#7047E8",
+
+    transform: [
+      {
+        rotate: "-3deg",
+      },
+    ],
+  },
+
+
+  moreControl: {
+    position: "absolute",
+
+    right: width * 0.06,
+
+    top: height * 0.10,
+
+    fontSize: 20,
+
+    fontWeight: "700",
+
+    color: "#17161D",
+  },
+
+
+  moreControlLine: {
+    position: "absolute",
+
+    right: width * 0.06,
+
+    top: height * 0.145,
+
+    width: width * 0.26,
+
+    height: 3,
+
+    borderRadius: 10,
+
+    backgroundColor: "#7047E8",
+
+    transform: [
+      {
+        rotate: "2deg",
+      },
+    ],
+  },
+
+
+  personImage: {
+    position: "absolute",
+
+    width: width * 0.83,
+
+    height: height * 0.40,
+
+    alignSelf: "center",
+
+    bottom: height * 0.10,
+  },
+
+
+  billTag: {
+    position: "absolute",
+
+    left: width * 0.18,
+
+    top: height * 0.20,
+
+    paddingHorizontal: 13,
+
+    paddingVertical: 7,
+
+    borderWidth: 2,
+
+    borderColor: "#8A65D9",
+
+    transform: [
+      {
+        rotate: "-7deg",
+      },
+    ],
+
+    color: "#4C3C80",
+
     fontSize: 15,
-    fontWeight: "500",
-    color: "#777783",
-    letterSpacing: 0.2,
+
+    fontWeight: "700",
   },
 
-  splashBottomText: {
+
+  groceryTag: {
     position: "absolute",
-    bottom: 42,
-    fontSize: 12,
-    fontWeight: "500",
-    color: "#92909D",
-    letterSpacing: 0.3,
+
+    left: width * 0.08,
+
+    top: height * 0.31,
+
+    paddingHorizontal: 13,
+
+    paddingVertical: 7,
+
+    borderWidth: 2,
+
+    borderColor: "#8A65D9",
+
+    transform: [
+      {
+        rotate: "-8deg",
+      },
+    ],
+
+    color: "#4C3C80",
+
+    fontSize: 15,
+
+    fontWeight: "700",
   },
 
-  splashBlobTop: {
+
+  warrantyTag: {
     position: "absolute",
-    width: 240,
-    height: 240,
-    borderRadius: 120,
-    backgroundColor: "#DDD5FF",
-    opacity: 0.45,
-    top: -120,
-    right: -80,
+
+    right: width * 0.08,
+
+    top: height * 0.28,
+
+    paddingHorizontal: 13,
+
+    paddingVertical: 7,
+
+    borderWidth: 2,
+
+    borderColor: "#8A65D9",
+
+    transform: [
+      {
+        rotate: "7deg",
+      },
+    ],
+
+    color: "#4C3C80",
+
+    fontSize: 15,
+
+    fontWeight: "700",
   },
 
-  splashBlobBottom: {
+
+  organizingCard: {
     position: "absolute",
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: "#E9DFFF",
-    opacity: 0.5,
-    bottom: -170,
-    left: -120,
+
+    left: width * 0.05,
+
+    right: width * 0.05,
+
+    bottom: 0,
+
+    minHeight: 92,
+
+    borderRadius: 27,
+
+    alignItems: "center",
+
+    justifyContent: "center",
+
+    backgroundColor:
+      "rgba(255,255,255,0.64)",
+
+    borderWidth: 1,
+
+    borderColor:
+      "rgba(255,255,255,0.92)",
+
+    shadowColor: "#7562A8",
+
+    shadowOffset: {
+      width: 0,
+      height: 5,
+    },
+
+    shadowOpacity: 0.08,
+
+    shadowRadius: 14,
+
+    elevation: 3,
   },
+
+
+  organizingText: {
+    fontSize: 18,
+
+    lineHeight: 25,
+
+    fontWeight: "800",
+
+    textAlign: "center",
+
+    color: "#292631",
+  },
+
+
+  /* =====================================================
+     FIXED BOTTOM
+  ===================================================== */
+
+  onboardingBottom: {
+    position: "absolute",
+
+    left: 0,
+    right: 0,
+
+    bottom: 0,
+
+    height: height * 0.19,
+
+    zIndex: 20,
+
+    alignItems: "center",
+
+    justifyContent: "flex-end",
+
+    paddingBottom: 22,
+  },
+
+
+  pagination: {
+    height: 25,
+
+    flexDirection: "row",
+
+    alignItems: "center",
+
+    justifyContent: "center",
+
+    gap: 9,
+
+    marginBottom: 12,
+  },
+
+
+  paginationDot: {
+    width: 10,
+    height: 10,
+
+    borderRadius: 5,
+
+    backgroundColor:
+      "#B4A9D2",
+  },
+
+
+  paginationActive: {
+    width: 43,
+
+    backgroundColor:
+      "#78688F",
+
+    borderRadius: 8,
+  },
+
+
+  onboardingButton: {
+    width: width * 0.86,
+
+    height: 76,
+
+    borderRadius: 38,
+
+    backgroundColor: "#17161F",
+
+    flexDirection: "row",
+
+    alignItems: "center",
+
+    justifyContent: "center",
+
+    gap: 20,
+
+    shadowColor: "#17161F",
+
+    shadowOffset: {
+      width: 0,
+      height: 8,
+    },
+
+    shadowOpacity: 0.18,
+
+    shadowRadius: 14,
+
+    elevation: 7,
+  },
+
+
+  onboardingButtonText: {
+    fontSize: 22,
+
+    fontWeight: "800",
+
+    color: "#FFFFFF",
+  },
+
+
+  /* =====================================================
+     HAND DRAWN
+  ===================================================== */
+
+  handDrawnAccent: {
+    position: "absolute",
+
+    borderWidth: 3,
+
+    borderColor: "#7047E8",
+
+    borderRadius: 999,
+  },
+
 });
