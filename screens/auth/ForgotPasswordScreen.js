@@ -3,6 +3,7 @@ import React, {
 } from "react";
 
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
@@ -19,9 +20,8 @@ import {
 } from "@expo/vector-icons";
 
 import {
-  getAccount,
-  saveAccount,
-} from "../../utils/authStorage";
+  sendPasswordResetEmail,
+} from "../../services/authService";
 
 
 const PURPLE = "#6242E8";
@@ -41,197 +41,73 @@ export default function ForgotPasswordScreen({
   ] = useState("");
 
   const [
-    newPassword,
-    setNewPassword,
-  ] = useState("");
-
-  const [
-    confirmPassword,
-    setConfirmPassword,
-  ] = useState("");
-
-  const [
-    showPassword,
-    setShowPassword,
-  ] = useState(false);
-
-  const [
-    showConfirmPassword,
-    setShowConfirmPassword,
-  ] = useState(false);
-
-  const [
     loading,
     setLoading,
   ] = useState(false);
 
-
-  /* =====================================================
-     RESET PASSWORD
-  ===================================================== */
-
-  const handleResetPassword = async () => {
-
-    const cleanEmail =
-      email.trim().toLowerCase();
+  const [
+    sent,
+    setSent,
+  ] = useState(false);
 
 
-    if (!cleanEmail) {
-      Alert.alert(
-        "Email required",
-        "Enter the email you used to create your LifeOS account."
-      );
+  const handleReset =
+    async () => {
 
-      return;
-    }
-
-
-    if (!newPassword) {
-      Alert.alert(
-        "Password required",
-        "Create a new password."
-      );
-
-      return;
-    }
-
-
-    if (newPassword.length < 8) {
-      Alert.alert(
-        "Password too short",
-        "Your password must contain at least 8 characters."
-      );
-
-      return;
-    }
-
-
-    if (!/\d/.test(newPassword)) {
-      Alert.alert(
-        "Password needs a number",
-        "Add at least one number to your new password."
-      );
-
-      return;
-    }
-
-
-    if (newPassword !== confirmPassword) {
-      Alert.alert(
-        "Passwords don't match",
-        "Make sure both password fields are the same."
-      );
-
-      return;
-    }
-
-
-    try {
-
-      setLoading(true);
-
-
-      const account =
-        await getAccount();
-
-
-      if (!account) {
-
-        Alert.alert(
-          "No account found",
-          "Create a LifeOS account before resetting your password."
-        );
-
-        return;
-      }
-
-
-      const savedEmail =
-        account.email
-          ?.trim()
+      const cleanEmail =
+        email
+          .trim()
           .toLowerCase();
 
 
-      if (
-        cleanEmail !==
-        savedEmail
-      ) {
+      if (!cleanEmail) {
 
         Alert.alert(
-          "Account not found",
-          "That email doesn't match the LifeOS account stored on this device."
+          "Email required",
+          "Enter the email associated with your LifeOS account."
         );
 
         return;
       }
 
 
-      const updatedAccount = {
-        ...account,
+      try {
 
-        password:
-          newPassword,
-      };
+        setLoading(true);
 
 
-      const saved =
-        await saveAccount(
-          updatedAccount
+        await sendPasswordResetEmail(
+          cleanEmail
         );
 
 
-      if (!saved) {
+        setSent(true);
+
+      } catch (error) {
+
+        console.error(
+          "Password reset error:",
+          error
+        );
+
 
         Alert.alert(
-          "Couldn't update password",
-          "Something went wrong while saving your new password."
+          "Couldn't send reset email",
+          error?.message ||
+            "Please try again."
         );
 
-        return;
+      } finally {
+
+        setLoading(false);
       }
-
-
-      Alert.alert(
-        "Password updated",
-        "Your LifeOS password has been changed successfully.",
-        [
-          {
-            text: "Back to Sign In",
-            onPress: () => {
-              onBack?.();
-            },
-          },
-        ]
-      );
-
-    } catch (error) {
-
-      console.error(
-        "Password reset error:",
-        error
-      );
-
-      Alert.alert(
-        "Something went wrong",
-        "LifeOS couldn't update your password right now."
-      );
-
-    } finally {
-
-      setLoading(false);
-
-    }
-  };
+    };
 
 
   return (
     <View
       style={styles.root}
     >
-
-      {/* =================================================
-          BACKGROUND
-      ================================================= */}
 
       <View
         style={styles.topBlob}
@@ -255,13 +131,9 @@ export default function ForgotPasswordScreen({
           contentContainerStyle={
             styles.content
           }
-          showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-
-          {/* =================================================
-              BACK
-          ================================================= */}
 
           <Pressable
             style={styles.backButton}
@@ -278,261 +150,162 @@ export default function ForgotPasswordScreen({
           </Pressable>
 
 
-          {/* =================================================
-              HEADING
-          ================================================= */}
-
           <View
-            style={styles.headingArea}
+            style={
+              styles.headingArea
+            }
           >
 
             <Text
               style={styles.heading}
             >
-              Reset your password
+              {sent
+                ? "Check your email"
+                : "Forgot your password?"}
             </Text>
 
 
             <Text
               style={styles.quote}
             >
-              A fresh start for your LifeOS account.
+              {sent
+                ? "We've sent recovery instructions to your email."
+                : "Let's get you back into your LifeOS."}
             </Text>
 
           </View>
 
 
-          {/* =================================================
-              EMAIL
-          ================================================= */}
+          {!sent ? (
 
-          <View
-            style={styles.fieldGroup}
-          >
+            <>
 
-            <Text
-              style={styles.label}
-            >
-              Email
-            </Text>
+              <View
+                style={styles.fieldGroup}
+              >
 
-
-            <View
-              style={styles.inputBox}
-            >
-
-              <Ionicons
-                name="mail-outline"
-                size={19}
-                color={MUTED}
-              />
+                <Text
+                  style={styles.label}
+                >
+                  Email
+                </Text>
 
 
-              <TextInput
-                value={email}
-                onChangeText={
-                  setEmail
-                }
-                placeholder="you@example.com"
-                placeholderTextColor="#A19BAB"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={
-                  styles.input
-                }
-              />
+                <View
+                  style={styles.inputBox}
+                >
 
-            </View>
-
-          </View>
+                  <Ionicons
+                    name="mail-outline"
+                    size={19}
+                    color={MUTED}
+                  />
 
 
-          {/* =================================================
-              NEW PASSWORD
-          ================================================= */}
+                  <TextInput
+                    value={email}
+                    onChangeText={
+                      setEmail
+                    }
+                    placeholder="you@example.com"
+                    placeholderTextColor="#A19BAB"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={styles.input}
+                  />
 
-          <View
-            style={styles.fieldGroup}
-          >
+                </View>
 
-            <Text
-              style={styles.label}
-            >
-              New password
-            </Text>
-
-
-            <View
-              style={styles.inputBox}
-            >
-
-              <Ionicons
-                name="lock-closed-outline"
-                size={19}
-                color={MUTED}
-              />
-
-
-              <TextInput
-                value={
-                  newPassword
-                }
-                onChangeText={
-                  setNewPassword
-                }
-                placeholder="Create a new password"
-                placeholderTextColor="#A19BAB"
-                secureTextEntry={
-                  !showPassword
-                }
-                style={
-                  styles.input
-                }
-              />
+              </View>
 
 
               <Pressable
-                onPress={() =>
-                  setShowPassword(
-                    !showPassword
-                  )
+                style={[
+                  styles.primaryButton,
+                  loading &&
+                    styles.disabled,
+                ]}
+                onPress={
+                  handleReset
                 }
-                hitSlop={10}
+                disabled={loading}
               >
 
-                <Ionicons
-                  name={
-                    showPassword
-                      ? "eye-outline"
-                      : "eye-off-outline"
-                  }
-                  size={20}
-                  color={MUTED}
-                />
+                {loading ? (
+
+                  <ActivityIndicator
+                    color="#FFFFFF"
+                  />
+
+                ) : (
+
+                  <>
+                    <Text
+                      style={
+                        styles.primaryText
+                      }
+                    >
+                      Send reset email
+                    </Text>
+
+                    <Ionicons
+                      name="arrow-forward"
+                      size={20}
+                      color="#FFFFFF"
+                    />
+                  </>
+
+                )}
 
               </Pressable>
 
-            </View>
+            </>
 
-
-            <Text
-              style={
-                styles.helper
-              }
-            >
-              At least 8 characters and one number.
-            </Text>
-
-          </View>
-
-
-          {/* =================================================
-              CONFIRM PASSWORD
-          ================================================= */}
-
-          <View
-            style={styles.fieldGroup}
-          >
-
-            <Text
-              style={styles.label}
-            >
-              Confirm password
-            </Text>
-
+          ) : (
 
             <View
-              style={styles.inputBox}
+              style={
+                styles.successBox
+              }
             >
 
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={19}
-                color={MUTED}
-              />
-
-
-              <TextInput
-                value={
-                  confirmPassword
-                }
-                onChangeText={
-                  setConfirmPassword
-                }
-                placeholder="Repeat your new password"
-                placeholderTextColor="#A19BAB"
-                secureTextEntry={
-                  !showConfirmPassword
-                }
+              <View
                 style={
-                  styles.input
+                  styles.successIcon
                 }
-              />
-
-
-              <Pressable
-                onPress={() =>
-                  setShowConfirmPassword(
-                    !showConfirmPassword
-                  )
-                }
-                hitSlop={10}
               >
 
                 <Ionicons
-                  name={
-                    showConfirmPassword
-                      ? "eye-outline"
-                      : "eye-off-outline"
-                  }
-                  size={20}
-                  color={MUTED}
+                  name="mail-open-outline"
+                  size={25}
+                  color={PURPLE}
                 />
 
-              </Pressable>
+              </View>
+
+
+              <Text
+                style={
+                  styles.successTitle
+                }
+              >
+                Recovery email sent
+              </Text>
+
+
+              <Text
+                style={
+                  styles.successText
+                }
+              >
+                Open the email and follow the
+                recovery link to choose your new password.
+              </Text>
 
             </View>
 
-          </View>
-
-
-          {/* =================================================
-              RESET
-          ================================================= */}
-
-          <Pressable
-            style={[
-              styles.primaryButton,
-              loading &&
-                styles.disabledButton,
-            ]}
-            onPress={
-              handleResetPassword
-            }
-            disabled={loading}
-          >
-
-            <Text
-              style={
-                styles.primaryButtonText
-              }
-            >
-              {loading
-                ? "Updating..."
-                : "Update password"}
-            </Text>
-
-
-            {!loading && (
-              <Ionicons
-                name="arrow-forward"
-                size={21}
-                color="#FFFFFF"
-              />
-            )}
-
-          </Pressable>
+          )}
 
 
           <Pressable
@@ -544,31 +317,22 @@ export default function ForgotPasswordScreen({
 
             <Text
               style={
-                styles.backLinkText
+                styles.backText
               }
             >
-              Remember your password?
+              Back to
             </Text>
 
 
             <Text
               style={
-                styles.backLinkAccent
+                styles.backAccent
               }
             >
-              Sign in
+              Sign In
             </Text>
 
           </Pressable>
-
-
-          <Text
-            style={styles.note}
-          >
-            For now, password recovery works locally on
-            this device. Online account recovery will be
-            added with backend authentication.
-          </Text>
 
         </ScrollView>
 
@@ -588,268 +352,181 @@ const styles =
       overflow: "hidden",
     },
 
-
     topBlob: {
       position: "absolute",
-
-      width: 310,
-      height: 210,
-
-      top: -120,
-      right: -110,
-
+      width: 290,
+      height: 190,
+      top: -115,
+      right: -105,
       backgroundColor:
-        "rgba(183,157,255,0.48)",
-
-      borderBottomLeftRadius: 200,
+        "rgba(183,157,255,0.55)",
+      borderBottomLeftRadius: 180,
     },
-
 
     bottomBlob: {
       position: "absolute",
-
-      width: 270,
-      height: 200,
-
-      bottom: -130,
-      left: -130,
-
+      width: 250,
+      height: 185,
+      bottom: -120,
+      left: -120,
       backgroundColor:
         "rgba(190,169,255,0.25)",
-
-      borderTopRightRadius: 200,
+      borderTopRightRadius: 180,
     },
-
 
     keyboard: {
       flex: 1,
     },
 
-
     content: {
       flexGrow: 1,
-
+      justifyContent: "center",
       paddingHorizontal: 27,
-
-      paddingTop: 25,
-
+      paddingTop: 24,
       paddingBottom: 35,
-
-      justifyContent:
-        "center",
     },
-
 
     backButton: {
       width: 43,
       height: 43,
-
       borderRadius: 22,
-
       backgroundColor:
         "rgba(255,255,255,0.70)",
-
       borderWidth: 1,
-
       borderColor:
         "rgba(255,255,255,0.90)",
-
       alignItems: "center",
       justifyContent: "center",
-
-      marginBottom: 12,
+      marginBottom: 18,
     },
-
 
     headingArea: {
       alignItems: "center",
-
       marginBottom: 20,
     },
 
-
     heading: {
-      color: BLACK,
-
-      fontSize: 30,
-
-      lineHeight: 36,
-
+      fontSize: 29,
+      lineHeight: 35,
       fontWeight: "800",
-
-      letterSpacing: -1.1,
-
+      color: BLACK,
+      letterSpacing: -1,
       textAlign: "center",
     },
-
 
     quote: {
       marginTop: 7,
-
       maxWidth: 300,
-
       fontSize: 14,
-
       lineHeight: 20,
-
-      fontStyle: "italic",
-
-      fontWeight: "500",
-
       color: MUTED,
-
+      fontStyle: "italic",
       textAlign: "center",
     },
 
-
     fieldGroup: {
-      marginTop: 14,
+      marginTop: 12,
     },
-
 
     label: {
       fontSize: 12,
-
       fontWeight: "700",
-
       color: "#3B3745",
-
       marginBottom: 6,
     },
 
-
     inputBox: {
       height: 52,
-
       borderRadius: 15,
-
       borderWidth: 1,
-
       borderColor: BORDER,
-
       backgroundColor:
         "rgba(255,255,255,0.68)",
-
       flexDirection: "row",
-
       alignItems: "center",
-
       paddingHorizontal: 14,
     },
-
 
     input: {
       flex: 1,
-
       marginLeft: 9,
-
-      marginRight: 7,
-
-      paddingVertical: 0,
-
       fontSize: 14,
-
       color: BLACK,
     },
 
-
-    helper: {
-      marginTop: 5,
-
-      fontSize: 10,
-
-      color: MUTED,
-    },
-
-
     primaryButton: {
       height: 55,
-
+      marginTop: 21,
       borderRadius: 28,
-
-      marginTop: 22,
-
       backgroundColor: "#171720",
-
       flexDirection: "row",
-
       alignItems: "center",
-
       justifyContent: "center",
-
-      columnGap: 11,
-
-      shadowColor: "#171720",
-
-      shadowOpacity: 0.15,
-
-      shadowRadius: 12,
-
-      shadowOffset: {
-        width: 0,
-        height: 6,
-      },
-
-      elevation: 5,
+      columnGap: 10,
     },
 
-
-    disabledButton: {
-      opacity: 0.55,
-    },
-
-
-    primaryButtonText: {
-      fontSize: 15,
-
-      fontWeight: "700",
-
+    primaryText: {
       color: "#FFFFFF",
+      fontSize: 15,
+      fontWeight: "700",
     },
 
+    disabled: {
+      opacity: 0.65,
+    },
+
+    successBox: {
+      marginTop: 10,
+      padding: 24,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: BORDER,
+      backgroundColor:
+        "rgba(255,255,255,0.72)",
+      alignItems: "center",
+    },
+
+    successIcon: {
+      width: 55,
+      height: 55,
+      borderRadius: 20,
+      backgroundColor:
+        "rgba(98,66,232,0.10)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    successTitle: {
+      marginTop: 13,
+      fontSize: 16,
+      fontWeight: "800",
+      color: BLACK,
+    },
+
+    successText: {
+      marginTop: 6,
+      fontSize: 11.5,
+      lineHeight: 18,
+      color: MUTED,
+      textAlign: "center",
+    },
 
     backLink: {
       flexDirection: "row",
-
-      justifyContent:
-        "center",
-
-      alignItems: "center",
-
-      marginTop: 16,
+      justifyContent: "center",
+      marginTop: 18,
     },
 
-
-    backLinkText: {
+    backText: {
       fontSize: 11.5,
-
       color: MUTED,
     },
 
-
-    backLinkAccent: {
+    backAccent: {
       marginLeft: 5,
-
       fontSize: 11.5,
-
       fontWeight: "700",
-
       color: PURPLE,
-    },
-
-
-    note: {
-      marginTop: 20,
-
-      paddingHorizontal: 14,
-
-      fontSize: 9.5,
-
-      lineHeight: 14,
-
-      textAlign: "center",
-
-      color: "#97919F",
     },
 
   });

@@ -1,7 +1,11 @@
-import React, { useState } from "react";
+import React, {
+  useState,
+} from "react";
 
 import {
+  ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,10 +14,16 @@ import {
   Text,
   TextInput,
   View,
-  Image,
 } from "react-native";
 
-import { Ionicons } from "@expo/vector-icons";
+import {
+  Ionicons,
+} from "@expo/vector-icons";
+
+import {
+  signUpWithEmail,
+  signInWithGoogle,
+} from "../../services/authService";
 
 
 const PURPLE = "#6242E8";
@@ -26,23 +36,47 @@ const GREEN = "#2AA876";
 
 export default function SignupScreen({
   onLogin,
-  onCreateAccount,
 }) {
 
-  const [name, setName] = useState("");
+  const [
+    name,
+    setName,
+  ] = useState("");
 
-  const [email, setEmail] = useState("");
+  const [
+    email,
+    setEmail,
+  ] = useState("");
 
-  const [password, setPassword] = useState("");
+  const [
+    password,
+    setPassword,
+  ] = useState("");
 
-  const [confirmPassword, setConfirmPassword] =
-    useState("");
+  const [
+    confirmPassword,
+    setConfirmPassword,
+  ] = useState("");
 
-  const [showPassword, setShowPassword] =
-    useState(false);
+  const [
+    showPassword,
+    setShowPassword,
+  ] = useState(false);
 
-  const [showConfirmPassword, setShowConfirmPassword] =
-    useState(false);
+  const [
+    showConfirmPassword,
+    setShowConfirmPassword,
+  ] = useState(false);
+
+  const [
+    loading,
+    setLoading,
+  ] = useState(false);
+
+  const [
+    googleLoading,
+    setGoogleLoading,
+  ] = useState(false);
 
 
   const passwordHasLength =
@@ -64,33 +98,154 @@ export default function SignupScreen({
     passwordsMatch;
 
 
-  const handleCreateAccount = () => {
+  /* =====================================================
+     CREATE ACCOUNT
+  ===================================================== */
 
-    if (!validAccount) {
-      Alert.alert(
-        "Complete your details",
-        "Please fill in all fields correctly."
-      );
-      return;
-    }
+  const handleCreateAccount =
+    async () => {
 
-    const account = {
-      name: name.trim(),
-      email: email.trim(),
-      password,
+      if (!validAccount) {
+
+        Alert.alert(
+          "Complete your details",
+          "Please fill in all fields correctly."
+        );
+
+        return;
+      }
+
+
+      if (loading) {
+        return;
+      }
+
+
+      try {
+
+        setLoading(true);
+
+
+        const result =
+          await signUpWithEmail({
+            name,
+            email,
+            password,
+          });
+
+
+        /*
+         * When email confirmation is enabled,
+         * Supabase returns a user but no active session.
+         */
+
+        if (!result?.session) {
+
+          Alert.alert(
+            "Check your email",
+            "Your LifeOS account has been created. Verify your email, then sign in.",
+            [
+              {
+                text: "Go to Sign In",
+                onPress: onLogin,
+              },
+            ]
+          );
+
+          return;
+        }
+
+
+        /*
+         * If email confirmation is disabled,
+         * a session may be created immediately.
+         */
+
+        onLogin?.();
+
+      } catch (error) {
+
+        console.error(
+          "Signup error:",
+          error
+        );
+
+
+        Alert.alert(
+          "Couldn't create account",
+          getSignupErrorMessage(
+            error
+          )
+        );
+
+      } finally {
+
+        setLoading(false);
+
+      }
     };
 
-    onCreateAccount?.(account);
-  };
+
+  /* =====================================================
+     GOOGLE
+  ===================================================== */
+
+  const handleGoogle =
+    async () => {
+
+      if (googleLoading) {
+        return;
+      }
+
+
+      try {
+
+        setGoogleLoading(
+          true
+        );
+
+
+        await signInWithGoogle();
+
+
+        onLogin?.();
+
+      } catch (error) {
+
+        console.error(
+          "Google signup error:",
+          error
+        );
+
+
+        Alert.alert(
+          "Google sign up failed",
+          error?.message ||
+            "Please try again."
+        );
+
+      } finally {
+
+        setGoogleLoading(
+          false
+        );
+
+      }
+    };
 
 
   return (
-    <View style={styles.root}>
+    <View
+      style={styles.root}
+    >
 
-      {/* BACKGROUND */}
+      <View
+        style={styles.topBlob}
+      />
 
-      <View style={styles.topBlob} />
-      <View style={styles.bottomBlob} />
+      <View
+        style={styles.bottomBlob}
+      />
 
 
       <KeyboardAvoidingView
@@ -101,7 +256,9 @@ export default function SignupScreen({
             : "height"
         }
         keyboardVerticalOffset={
-          Platform.OS === "ios" ? 0 : 20
+          Platform.OS === "ios"
+            ? 0
+            : 20
         }
       >
 
@@ -115,59 +272,98 @@ export default function SignupScreen({
           keyboardDismissMode="on-drag"
         >
 
-        
-          {/* HEADING */}
+          {/* =================================================
+              HEADING
+          ================================================= */}
 
-          <View style={styles.headingArea}>
+          <View
+            style={styles.headingArea}
+          >
 
-            <Text style={styles.heading}>
+            <Text
+              style={styles.heading}
+            >
               Create your account 🌱
             </Text>
 
-            <Text style={styles.quote}>
+
+            <Text
+              style={styles.quote}
+            >
               Set things once. Let LifeOS remember.
             </Text>
 
           </View>
 
 
-          {/* MODE SWITCH */}
+          {/* =================================================
+              MODE SWITCH
+          ================================================= */}
 
-          <View style={styles.modeSwitch}>
+          <View
+            style={styles.modeSwitch}
+          >
 
             <Pressable
-              style={styles.modeInactive}
+              style={
+                styles.modeInactive
+              }
               onPress={onLogin}
             >
-              <Text style={styles.modeInactiveText}>
+
+              <Text
+                style={
+                  styles.modeInactiveText
+                }
+              >
                 Sign In
               </Text>
+
             </Pressable>
 
-            <View style={styles.modeActive}>
-              <Text style={styles.modeActiveText}>
+
+            <View
+              style={styles.modeActive}
+            >
+
+              <Text
+                style={
+                  styles.modeActiveText
+                }
+              >
                 Sign Up
               </Text>
+
             </View>
 
           </View>
 
 
-          {/* NAME */}
+          {/* =================================================
+              NAME
+          ================================================= */}
 
-          <View style={styles.fieldGroup}>
+          <View
+            style={styles.fieldGroup}
+          >
 
-            <Text style={styles.label}>
+            <Text
+              style={styles.label}
+            >
               Full name
             </Text>
 
-            <View style={styles.inputBox}>
+
+            <View
+              style={styles.inputBox}
+            >
 
               <Ionicons
                 name="person-outline"
                 size={19}
                 color={MUTED}
               />
+
 
               <TextInput
                 value={name}
@@ -184,21 +380,31 @@ export default function SignupScreen({
           </View>
 
 
-          {/* EMAIL */}
+          {/* =================================================
+              EMAIL
+          ================================================= */}
 
-          <View style={styles.fieldGroup}>
+          <View
+            style={styles.fieldGroup}
+          >
 
-            <Text style={styles.label}>
+            <Text
+              style={styles.label}
+            >
               Email
             </Text>
 
-            <View style={styles.inputBox}>
+
+            <View
+              style={styles.inputBox}
+            >
 
               <Ionicons
                 name="mail-outline"
                 size={19}
                 color={MUTED}
               />
+
 
               <TextInput
                 value={email}
@@ -217,15 +423,24 @@ export default function SignupScreen({
           </View>
 
 
-          {/* PASSWORD */}
+          {/* =================================================
+              PASSWORD
+          ================================================= */}
 
-          <View style={styles.fieldGroup}>
+          <View
+            style={styles.fieldGroup}
+          >
 
-            <Text style={styles.label}>
+            <Text
+              style={styles.label}
+            >
               Password
             </Text>
 
-            <View style={styles.inputBox}>
+
+            <View
+              style={styles.inputBox}
+            >
 
               <Ionicons
                 name="lock-closed-outline"
@@ -233,22 +448,29 @@ export default function SignupScreen({
                 color={MUTED}
               />
 
+
               <TextInput
                 value={password}
                 onChangeText={setPassword}
                 placeholder="Create a password"
                 placeholderTextColor="#A19BAB"
-                secureTextEntry={!showPassword}
+                secureTextEntry={
+                  !showPassword
+                }
                 returnKeyType="next"
                 style={styles.input}
               />
 
+
               <Pressable
                 onPress={() =>
-                  setShowPassword(!showPassword)
+                  setShowPassword(
+                    !showPassword
+                  )
                 }
                 hitSlop={10}
               >
+
                 <Ionicons
                   name={
                     showPassword
@@ -258,22 +480,29 @@ export default function SignupScreen({
                   size={20}
                   color={MUTED}
                 />
+
               </Pressable>
 
             </View>
 
 
-            {/* REQUIREMENTS */}
-
-            <View style={styles.requirements}>
+            <View
+              style={
+                styles.requirements
+              }
+            >
 
               <Requirement
-                valid={passwordHasLength}
+                valid={
+                  passwordHasLength
+                }
                 text="At least 8 characters"
               />
 
               <Requirement
-                valid={passwordHasNumber}
+                valid={
+                  passwordHasNumber
+                }
                 text="At least one number"
               />
 
@@ -282,13 +511,20 @@ export default function SignupScreen({
           </View>
 
 
-          {/* CONFIRM PASSWORD */}
+          {/* =================================================
+              CONFIRM
+          ================================================= */}
 
-          <View style={styles.fieldGroup}>
+          <View
+            style={styles.fieldGroup}
+          >
 
-            <Text style={styles.label}>
+            <Text
+              style={styles.label}
+            >
               Confirm password
             </Text>
+
 
             <View
               style={[
@@ -305,8 +541,11 @@ export default function SignupScreen({
                 color={MUTED}
               />
 
+
               <TextInput
-                value={confirmPassword}
+                value={
+                  confirmPassword
+                }
                 onChangeText={
                   setConfirmPassword
                 }
@@ -319,6 +558,7 @@ export default function SignupScreen({
                 style={styles.input}
               />
 
+
               <Pressable
                 onPress={() =>
                   setShowConfirmPassword(
@@ -327,6 +567,7 @@ export default function SignupScreen({
                 }
                 hitSlop={10}
               >
+
                 <Ionicons
                   name={
                     showConfirmPassword
@@ -336,6 +577,7 @@ export default function SignupScreen({
                   size={20}
                   color={MUTED}
                 />
+
               </Pressable>
 
             </View>
@@ -343,7 +585,9 @@ export default function SignupScreen({
           </View>
 
 
-          {/* CREATE ACCOUNT */}
+          {/* =================================================
+              CREATE
+          ================================================= */}
 
           <Pressable
             style={[
@@ -351,82 +595,172 @@ export default function SignupScreen({
               !validAccount &&
                 styles.primaryButtonDisabled,
             ]}
-            disabled={!validAccount}
-            onPress={handleCreateAccount}
+            disabled={
+              !validAccount ||
+              loading
+            }
+            onPress={
+              handleCreateAccount
+            }
           >
 
-            <Text
-              style={styles.primaryButtonText}
-            >
-              Create Account
-            </Text>
+            {loading ? (
 
-            <Ionicons
-              name="arrow-forward"
-              size={21}
-              color="#FFFFFF"
-            />
+              <ActivityIndicator
+                color="#FFFFFF"
+              />
+
+            ) : (
+
+              <>
+                <Text
+                  style={
+                    styles.primaryButtonText
+                  }
+                >
+                  Create Account
+                </Text>
+
+                <Ionicons
+                  name="arrow-forward"
+                  size={21}
+                  color="#FFFFFF"
+                />
+              </>
+
+            )}
 
           </Pressable>
 
 
-          {/* GOOGLE */}
+          {/* =================================================
+              GOOGLE
+          ================================================= */}
 
-          <View style={styles.dividerRow}>
+          <View
+            style={styles.dividerRow}
+          >
 
-            <View style={styles.divider} />
+            <View
+              style={styles.divider}
+            />
 
-            <Text style={styles.dividerText}>
+            <Text
+              style={
+                styles.dividerText
+              }
+            >
               or continue with
             </Text>
 
-            <View style={styles.divider} />
+            <View
+              style={styles.divider}
+            />
 
           </View>
 
 
-          <Pressable style={styles.googleButton}>
+          <Pressable
+            style={[
+              styles.googleButton,
+              googleLoading &&
+                styles.googleDisabled,
+            ]}
+            onPress={
+              handleGoogle
+            }
+            disabled={
+              googleLoading
+            }
+          >
 
-            <Image
-              source={
-                require("../../assets/google.png")
-              }
-              style={styles.googleLogo}
-            />
+            {googleLoading ? (
 
-            <Text style={styles.googleText}>
-              Continue with Google
-            </Text>
+              <ActivityIndicator
+                color={PURPLE}
+              />
+
+            ) : (
+
+              <>
+                <Image
+                  source={
+                    require(
+                      "../../assets/google.png"
+                    )
+                  }
+                  style={
+                    styles.googleLogo
+                  }
+                />
+
+                <Text
+                  style={
+                    styles.googleText
+                  }
+                >
+                  Continue with Google
+                </Text>
+              </>
+
+            )}
 
           </Pressable>
 
 
-          {/* LOWER LINK */}
+          {/* =================================================
+              LOGIN
+          ================================================= */}
 
-          <View style={styles.bottomLinkRow}>
+          <View
+            style={
+              styles.bottomLinkRow
+            }
+          >
 
-            <Text style={styles.bottomLinkText}>
+            <Text
+              style={
+                styles.bottomLinkText
+              }
+            >
               Already have an account?
             </Text>
 
-            <Pressable onPress={onLogin}>
-              <Text style={styles.bottomLinkAccent}>
+
+            <Pressable
+              onPress={onLogin}
+            >
+
+              <Text
+                style={
+                  styles.bottomLinkAccent
+                }
+              >
                 Sign In
               </Text>
+
             </Pressable>
 
           </View>
 
 
-          {/* TERMS */}
-
-          <Text style={styles.terms}>
+          <Text
+            style={styles.terms}
+          >
             By creating an account, you agree to our{" "}
-            <Text style={styles.termsAccent}>
+            <Text
+              style={
+                styles.termsAccent
+              }
+            >
               Terms
             </Text>
             {" "}and{" "}
-            <Text style={styles.termsAccent}>
+            <Text
+              style={
+                styles.termsAccent
+              }
+            >
               Privacy Policy
             </Text>
             .
@@ -449,8 +783,13 @@ function Requirement({
   valid,
   text,
 }) {
+
   return (
-    <View style={styles.requirementRow}>
+    <View
+      style={
+        styles.requirementRow
+      }
+    >
 
       <Ionicons
         name={
@@ -466,7 +805,12 @@ function Requirement({
         }
       />
 
-      <Text style={styles.requirementText}>
+
+      <Text
+        style={
+          styles.requirementText
+        }
+      >
         {text}
       </Text>
 
@@ -476,428 +820,327 @@ function Requirement({
 
 
 /* =====================================================
+   ERROR MESSAGE
+===================================================== */
+
+function getSignupErrorMessage(
+  error
+) {
+
+  const message =
+    error?.message ||
+    "";
+
+
+  if (
+    message
+      .toLowerCase()
+      .includes(
+        "already registered"
+      )
+  ) {
+    return (
+      "An account with this email already exists."
+    );
+  }
+
+
+  if (
+    message
+      .toLowerCase()
+      .includes(
+        "user already registered"
+      )
+  ) {
+    return (
+      "An account with this email already exists."
+    );
+  }
+
+
+  return (
+    message ||
+    "Please try again."
+  );
+}
+
+
+/* =====================================================
    STYLES
 ===================================================== */
 
-const styles = StyleSheet.create({
-
-  root: {
-    flex: 1,
-
-    backgroundColor: BG,
-
-    overflow: "hidden",
-  },
-
-
-  topBlob: {
-    position: "absolute",
-
-    width: 290,
-    height: 190,
-
-    top: -115,
-    right: -105,
-
-    backgroundColor:
-      "rgba(183,157,255,0.55)",
-
-    borderBottomLeftRadius: 180,
-  },
-
-  bottomBlob: {
-    position: "absolute",
-
-    width: 250,
-    height: 185,
-
-    bottom: -120,
-    left: -120,
-
-    backgroundColor:
-      "rgba(190,169,255,0.25)",
-
-    borderTopRightRadius: 180,
-  },
-
-
-  keyboard: {
-    flex: 1,
-  },
-
-  scroll: {
-    flex: 1,
-  },
-
-
-  scrollContent: {
-    flexGrow: 1,
-
-    justifyContent: "center",
-
-    paddingHorizontal: 27,
-
-    paddingTop: 10,
-
-    /* removed the large bottom spacing */
-    paddingBottom: 2,
-  },
-
-
- 
-  /* =================================================
-     HEADING
-  ================================================= */
-
-  headingArea: {
-    alignItems: "center",
-    left: 5,
-    marginTop: 65,
-
-    marginBottom: 2,
-  },
-
-  heading: {
-    fontSize: 30,
-
-    lineHeight: 36,
-
-    fontWeight: "800",
-
-    color: BLACK,
-
-    letterSpacing: -1.1,
-
-    textAlign: "center",
-  },
-
-  quote: {
-    marginTop: 7,
-
-    maxWidth: 290,
-
-    fontSize: 14,
-
-    lineHeight: 20,
-
-    fontStyle: "italic",
-
-    fontWeight: "500",
-
-    color: "#716B7D",
-
-    textAlign: "center",
-  },
-
-
-  /* =================================================
-     MODE SWITCH
-  ================================================= */
-
-  modeSwitch: {
-    flexDirection: "row",
-
-    alignSelf: "center",
-
-    width: 220,
-    height: 43,
-
-    padding: 3,
-
-    marginTop: 19,
-
-    borderRadius: 24,
-
-    backgroundColor:
-      "rgba(230,224,242,0.75)",
-  },
-
-  modeActive: {
-    flex: 1,
-
-    alignItems: "center",
-    justifyContent: "center",
-
-    borderRadius: 21,
-
-    backgroundColor: "#171720",
-  },
-
-  modeActiveText: {
-    color: "#FFFFFF",
-
-    fontSize: 13,
-
-    fontWeight: "700",
-  },
-
-  modeInactive: {
-    flex: 1,
-
-    alignItems: "center",
-    justifyContent: "center",
-
-    borderRadius: 21,
-  },
-
-  modeInactiveText: {
-    color: "#666072",
-
-    fontSize: 13,
-
-    fontWeight: "600",
-  },
-
-
-  /* =================================================
-     FIELDS
-  ================================================= */
-
-  fieldGroup: {
-    marginTop: 14,
-  },
-
-  label: {
-    fontSize: 12,
-
-    fontWeight: "700",
-
-    color: "#3B3745",
-
-    marginBottom: 6,
-  },
-
-  inputBox: {
-    height: 51,
-
-    borderRadius: 15,
-
-    borderWidth: 1,
-
-    borderColor: BORDER,
-
-    backgroundColor:
-      "rgba(255,255,255,0.68)",
-
-    flexDirection: "row",
-
-    alignItems: "center",
-
-    paddingHorizontal: 14,
-  },
-
-  inputError: {
-    borderColor: "#E69393",
-  },
-
-  input: {
-    flex: 1,
-
-    marginLeft: 9,
-
-    marginRight: 7,
-
-    paddingVertical: 0,
-
-    fontSize: 14,
-
-    color: BLACK,
-  },
-
-
-  /* =================================================
-     PASSWORD RULES
-  ================================================= */
-
-  requirements: {
-    marginTop: 6,
-
-    paddingLeft: 1,
-  },
-
-  requirementRow: {
-    flexDirection: "row",
-
-    alignItems: "center",
-
-    marginTop: 3,
-  },
-
-  requirementText: {
-    marginLeft: 6,
-
-    fontSize: 10.5,
-
-    color: "#817B8A",
-  },
-
-
-  /* =================================================
-     PRIMARY BUTTON
-  ================================================= */
-
-  primaryButton: {
-    height: 55,
-
-    borderRadius: 28,
-
-    marginTop: 20,
-
-    backgroundColor: "#171720",
-
-    flexDirection: "row",
-
-    alignItems: "center",
-
-    justifyContent: "center",
-
-    columnGap: 11,
-
-    shadowColor: "#171720",
-
-    shadowOpacity: 0.15,
-
-    shadowRadius: 12,
-
-    shadowOffset: {
-      width: 0,
-      height: 6,
+const styles =
+  StyleSheet.create({
+
+    root: {
+      flex: 1,
+      backgroundColor: BG,
+      overflow: "hidden",
     },
 
-    elevation: 5,
-  },
+    topBlob: {
+      position: "absolute",
+      width: 290,
+      height: 190,
+      top: -115,
+      right: -105,
+      backgroundColor:
+        "rgba(183,157,255,0.55)",
+      borderBottomLeftRadius: 180,
+    },
 
-  primaryButtonDisabled: {
-    opacity: 0.42,
-  },
+    bottomBlob: {
+      position: "absolute",
+      width: 250,
+      height: 185,
+      bottom: -120,
+      left: -120,
+      backgroundColor:
+        "rgba(190,169,255,0.25)",
+      borderTopRightRadius: 180,
+    },
 
-  primaryButtonText: {
-    fontSize: 16,
+    keyboard: {
+      flex: 1,
+    },
 
-    fontWeight: "700",
+    scroll: {
+      flex: 1,
+    },
 
-    color: "#FFFFFF",
-  },
+    scrollContent: {
+      flexGrow: 1,
+      justifyContent: "center",
+      paddingHorizontal: 27,
+      paddingTop: 10,
+      paddingBottom: 8,
+    },
 
+    headingArea: {
+      alignItems: "center",
+      marginTop: 65,
+      marginBottom: 2,
+    },
 
-  /* =================================================
-     GOOGLE
-  ================================================= */
+    heading: {
+      fontSize: 30,
+      lineHeight: 36,
+      fontWeight: "800",
+      color: BLACK,
+      letterSpacing: -1.1,
+      textAlign: "center",
+    },
 
-  dividerRow: {
-    flexDirection: "row",
+    quote: {
+      marginTop: 7,
+      maxWidth: 290,
+      fontSize: 14,
+      lineHeight: 20,
+      fontStyle: "italic",
+      fontWeight: "500",
+      color: "#716B7D",
+      textAlign: "center",
+    },
 
-    alignItems: "center",
+    modeSwitch: {
+      flexDirection: "row",
+      alignSelf: "center",
+      width: 220,
+      height: 43,
+      padding: 3,
+      marginTop: 19,
+      borderRadius: 24,
+      backgroundColor:
+        "rgba(230,224,242,0.75)",
+    },
 
-    marginTop: 17,
+    modeActive: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 21,
+      backgroundColor: "#171720",
+    },
 
-    marginBottom: 15,
-  },
+    modeActiveText: {
+      color: "#FFFFFF",
+      fontSize: 13,
+      fontWeight: "700",
+    },
 
-  divider: {
-    flex: 1,
+    modeInactive: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 21,
+    },
 
-    height: 1,
+    modeInactiveText: {
+      color: "#666072",
+      fontSize: 13,
+      fontWeight: "600",
+    },
 
-    backgroundColor: "#E2DDE9",
-  },
+    fieldGroup: {
+      marginTop: 14,
+    },
 
-  dividerText: {
-    marginHorizontal: 9,
+    label: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: "#3B3745",
+      marginBottom: 6,
+    },
 
-    fontSize: 10,
+    inputBox: {
+      height: 51,
+      borderRadius: 15,
+      borderWidth: 1,
+      borderColor: BORDER,
+      backgroundColor:
+        "rgba(255,255,255,0.68)",
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+    },
 
-    color: "#948E9E",
-  },
+    inputError: {
+      borderColor: "#E69393",
+    },
 
-  googleButton: {
-    height: 51,
+    input: {
+      flex: 1,
+      marginLeft: 9,
+      marginRight: 7,
+      paddingVertical: 0,
+      fontSize: 14,
+      color: BLACK,
+    },
 
-    borderRadius: 16,
+    requirements: {
+      marginTop: 6,
+      paddingLeft: 1,
+    },
 
-    borderWidth: 1,
+    requirementRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 3,
+    },
 
-    borderColor: "#DDD8E7",
+    requirementText: {
+      marginLeft: 6,
+      fontSize: 10.5,
+      color: "#817B8A",
+    },
 
-    backgroundColor:
-      "rgba(255,255,255,0.73)",
+    primaryButton: {
+      height: 55,
+      borderRadius: 28,
+      marginTop: 20,
+      backgroundColor: "#171720",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      columnGap: 11,
+      shadowColor: "#171720",
+      shadowOpacity: 0.15,
+      shadowRadius: 12,
+      shadowOffset: {
+        width: 0,
+        height: 6,
+      },
+      elevation: 5,
+    },
 
-    flexDirection: "row",
+    primaryButtonDisabled: {
+      opacity: 0.42,
+    },
 
-    alignItems: "center",
+    primaryButtonText: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: "#FFFFFF",
+    },
 
-    justifyContent: "center",
-  },
+    dividerRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 17,
+      marginBottom: 15,
+    },
 
-  googleLogo: {
-    width: 21,
-    height: 21,
+    divider: {
+      flex: 1,
+      height: 1,
+      backgroundColor: "#E2DDE9",
+    },
 
-    marginRight: 9,
-  },
+    dividerText: {
+      marginHorizontal: 9,
+      fontSize: 10,
+      color: "#948E9E",
+    },
 
-  googleText: {
-    fontSize: 13,
+    googleButton: {
+      height: 51,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: "#DDD8E7",
+      backgroundColor:
+        "rgba(255,255,255,0.73)",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+    },
 
-    fontWeight: "600",
+    googleDisabled: {
+      opacity: 0.65,
+    },
 
-    color: "#292632",
-  },
+    googleLogo: {
+      width: 21,
+      height: 21,
+      marginRight: 9,
+    },
 
+    googleText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: "#292632",
+    },
 
-  /* =================================================
-     LOWER LINK
-  ================================================= */
+    bottomLinkRow: {
+      flexDirection: "row",
+      justifyContent: "center",
+      alignItems: "center",
+      marginTop: 13,
+    },
 
-  bottomLinkRow: {
-    flexDirection: "row",
+    bottomLinkText: {
+      fontSize: 11.5,
+      color: MUTED,
+    },
 
-    justifyContent: "center",
+    bottomLinkAccent: {
+      marginLeft: 5,
+      fontSize: 11.5,
+      fontWeight: "700",
+      color: PURPLE,
+    },
 
-    alignItems: "center",
+    terms: {
+      marginTop: 9,
+      paddingHorizontal: 20,
+      fontSize: 9.5,
+      lineHeight: 15,
+      textAlign: "center",
+      color: "#97919F",
+    },
 
-    marginTop: 13,
-  },
+    termsAccent: {
+      color: "#625B70",
+      fontWeight: "600",
+    },
 
-  bottomLinkText: {
-    fontSize: 11.5,
-
-    color: MUTED,
-  },
-
-  bottomLinkAccent: {
-    marginLeft: 5,
-
-    fontSize: 11.5,
-
-    fontWeight: "700",
-
-    color: PURPLE,
-  },
-
-
-  /* =================================================
-     TERMS
-  ================================================= */
-
-  terms: {
-    marginTop: 9,
-
-    paddingHorizontal: 20,
-
-    fontSize: 9.5,
-
-    lineHeight: 15,
-
-    textAlign: "center",
-
-    color: "#97919F",
-  },
-
-  termsAccent: {
-    color: "#625B70",
-
-    fontWeight: "600",
-  },
-
-});
+  });

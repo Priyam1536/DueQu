@@ -1,5 +1,4 @@
 import React, {
-  useEffect,
   useState,
 } from "react";
 
@@ -50,13 +49,14 @@ import BottomNavigation
 
 
 import {
+  AuthProvider,
+  useAuth,
+} from "./context/AuthContext";
+
+import {
   ReminderProvider,
 } from "./context/ReminderContext";
 
-import {
-  saveAccount,
-  getAccount,
-} from "./utils/authStorage";
 
 import {
   lightTheme,
@@ -65,11 +65,20 @@ import {
 
 
 export default function App() {
+
   return (
     <SafeAreaProvider>
-      <ReminderProvider>
-        <AppContent />
-      </ReminderProvider>
+
+      <AuthProvider>
+
+        <ReminderProvider>
+
+          <AppContent />
+
+        </ReminderProvider>
+
+      </AuthProvider>
+
     </SafeAreaProvider>
   );
 }
@@ -77,17 +86,32 @@ export default function App() {
 
 function AppContent() {
 
-  const [screen, setScreen] =
-    useState("splash");
+  const {
+    loading:
+      authLoading,
 
-  const [mainScreen, setMainScreen] =
-    useState("home");
+    isAuthenticated,
 
-  const [savedAccount, setSavedAccount] =
-    useState(null);
+    user,
+  } = useAuth();
 
-  const [darkMode, setDarkMode] =
-    useState(false);
+
+  const [
+    screen,
+    setScreen,
+  ] = useState("splash");
+
+
+  const [
+    mainScreen,
+    setMainScreen,
+  ] = useState("home");
+
+
+  const [
+    darkMode,
+    setDarkMode,
+  ] = useState(false);
 
 
   const theme =
@@ -96,26 +120,37 @@ function AppContent() {
       : lightTheme;
 
 
-  useEffect(() => {
+  /*
+   * Don't show login while Supabase is still
+   * restoring an existing session.
+   */
 
-    async function loadAccount() {
+  if (
+    authLoading &&
+    screen === "login"
+  ) {
 
-      const account =
-        await getAccount();
-
-      setSavedAccount(account);
-    }
-
-    loadAccount();
-
-  }, []);
+    return (
+      <View
+        style={[
+          styles.loadingScreen,
+          {
+            backgroundColor:
+              theme.background,
+          },
+        ]}
+      />
+    );
+  }
 
 
   /* =====================================================
      SPLASH
   ===================================================== */
 
-  if (screen === "splash") {
+  if (
+    screen === "splash"
+  ) {
 
     return (
       <>
@@ -128,9 +163,12 @@ function AppContent() {
 
         <SplashScreen
           onFinish={() =>
-            setScreen("onboarding")
+            setScreen(
+              "onboarding"
+            )
           }
         />
+
       </>
     );
   }
@@ -140,7 +178,9 @@ function AppContent() {
      ONBOARDING
   ===================================================== */
 
-  if (screen === "onboarding") {
+  if (
+    screen === "onboarding"
+  ) {
 
     return (
       <>
@@ -152,10 +192,33 @@ function AppContent() {
         />
 
         <OnboardingScreen
-          onFinish={() =>
-            setScreen("login")
-          }
+
+          onFinish={() => {
+
+            if (
+              isAuthenticated
+            ) {
+
+              setMainScreen(
+                "home"
+              );
+
+              setScreen(
+                "main"
+              );
+
+            } else {
+
+              setScreen(
+                "login"
+              );
+
+            }
+
+          }}
+
         />
+
       </>
     );
   }
@@ -165,7 +228,9 @@ function AppContent() {
      LOGIN
   ===================================================== */
 
-  if (screen === "login") {
+  if (
+    screen === "login"
+  ) {
 
     return (
       <>
@@ -177,21 +242,33 @@ function AppContent() {
         />
 
         <LoginScreen
-          savedAccount={savedAccount}
 
           onSignUp={() =>
-            setScreen("signup")
+            setScreen(
+              "signup"
+            )
           }
 
           onForgotPassword={() =>
-            setScreen("forgot")
+            setScreen(
+              "forgot"
+            )
           }
 
           onLogin={() => {
-            setMainScreen("home");
-            setScreen("main");
+
+            setMainScreen(
+              "home"
+            );
+
+            setScreen(
+              "main"
+            );
+
           }}
+
         />
+
       </>
     );
   }
@@ -201,7 +278,9 @@ function AppContent() {
      SIGN UP
   ===================================================== */
 
-  if (screen === "signup") {
+  if (
+    screen === "signup"
+  ) {
 
     return (
       <>
@@ -213,32 +292,15 @@ function AppContent() {
         />
 
         <SignupScreen
+
           onLogin={() =>
-            setScreen("login")
+            setScreen(
+              "login"
+            )
           }
 
-          onCreateAccount={
-            async (account) => {
-
-              const saved =
-                await saveAccount(
-                  account
-                );
-
-              if (saved) {
-
-                setSavedAccount(
-                  account
-                );
-
-                setScreen(
-                  "login"
-                );
-
-              }
-            }
-          }
         />
+
       </>
     );
   }
@@ -248,7 +310,9 @@ function AppContent() {
      FORGOT PASSWORD
   ===================================================== */
 
-  if (screen === "forgot") {
+  if (
+    screen === "forgot"
+  ) {
 
     return (
       <>
@@ -261,9 +325,12 @@ function AppContent() {
 
         <ForgotPasswordScreen
           onBack={() =>
-            setScreen("login")
+            setScreen(
+              "login"
+            )
           }
         />
+
       </>
     );
   }
@@ -284,15 +351,21 @@ function AppContent() {
       >
 
         <AddReminderScreen
+
           theme={theme}
 
           onBack={() =>
-            setMainScreen("home")
+            setMainScreen(
+              "home"
+            )
           }
 
           onDone={() =>
-            setMainScreen("home")
+            setMainScreen(
+              "home"
+            )
           }
+
         />
 
       </MainShell>
@@ -304,7 +377,9 @@ function AppContent() {
      MAIN APP
   ===================================================== */
 
-  if (screen === "main") {
+  if (
+    screen === "main"
+  ) {
 
     return (
       <MainShell
@@ -312,54 +387,111 @@ function AppContent() {
       >
 
         {mainScreen === "home" && (
+
           <HomeScreen
             theme={theme}
-            savedAccount={savedAccount}
+
+            savedAccount={{
+              name:
+                user
+                  ?.user_metadata
+                  ?.name ||
+                user
+                  ?.email
+                  ?.split("@")[0] ||
+                "there",
+
+              email:
+                user?.email ||
+                "",
+            }}
 
             onAdd={() =>
-              setMainScreen("add")
+              setMainScreen(
+                "add"
+              )
             }
 
             onProfile={() =>
-              setMainScreen("profile")
+              setMainScreen(
+                "profile"
+              )
             }
+
           />
+
         )}
 
 
         {mainScreen === "timeline" && (
+
           <TimelineScreen
             theme={theme}
           />
+
         )}
 
 
         {mainScreen === "profile" && (
+
           <ProfileScreen
+
             theme={theme}
 
-            darkMode={darkMode}
+            darkMode={
+              darkMode
+            }
 
             setDarkMode={
               setDarkMode
             }
 
-            savedAccount={
-              savedAccount
-            }
+            savedAccount={{
+              name:
+                user
+                  ?.user_metadata
+                  ?.name ||
+                user
+                  ?.email
+                  ?.split("@")[0] ||
+                "User",
+
+              email:
+                user?.email ||
+                "",
+            }}
 
             onLogout={() => {
-              setScreen("login");
-              setMainScreen("home");
+
+              setMainScreen(
+                "home"
+              );
+
+              setScreen(
+                "login"
+              );
+
             }}
+
           />
+
         )}
 
 
         <BottomNavigation
-          active={mainScreen}
-          setScreen={setMainScreen}
-          theme={theme}
+
+          active={
+            mainScreen
+          }
+
+          setScreen={
+            setMainScreen
+          }
+
+          theme={
+            theme
+          }
+
         />
 
       </MainShell>
@@ -372,7 +504,7 @@ function AppContent() {
 
 
 /* =====================================================
-   MAIN APP SHELL
+   MAIN SHELL
 ===================================================== */
 
 function MainShell({
@@ -395,14 +527,12 @@ function MainShell({
       ]}
     >
 
-      {/* -------------------------------------------------
-          SHARED ATMOSPHERE
-      ------------------------------------------------- */}
+      {/* TOP */}
 
       <View
         pointerEvents="none"
         style={[
-          styles.shellBlobTop,
+          styles.topBlob,
           {
             backgroundColor:
               theme.blobOne,
@@ -410,10 +540,11 @@ function MainShell({
         ]}
       />
 
+
       <View
         pointerEvents="none"
         style={[
-          styles.shellBlobBottom,
+          styles.topBlobSoft,
           {
             backgroundColor:
               theme.blobTwo,
@@ -421,10 +552,25 @@ function MainShell({
         ]}
       />
 
+
+      {/* BOTTOM */}
+
       <View
         pointerEvents="none"
         style={[
-          styles.shellBlobSmall,
+          styles.bottomBlob,
+          {
+            backgroundColor:
+              theme.blobTwo,
+          },
+        ]}
+      />
+
+
+      <View
+        pointerEvents="none"
+        style={[
+          styles.bottomBlobSoft,
           {
             backgroundColor:
               theme.blobOne,
@@ -433,12 +579,10 @@ function MainShell({
       />
 
 
-      {/* -------------------------------------------------
-          STATUS BAR
-          Transparent so the background continues into it.
-      ------------------------------------------------- */}
+      {/* STATUS BAR */}
 
       <StatusBar
+
         style={
           isDark
             ? "light"
@@ -450,18 +594,14 @@ function MainShell({
         translucent
 
         animated
+
       />
 
 
       <SafeAreaView
-        style={[
-          styles.safeArea,
-          {
-            backgroundColor:
-              "transparent",
-          },
-        ]}
-
+        style={
+          styles.safeArea
+        }
         edges={[
           "top",
           "left",
@@ -481,52 +621,81 @@ function MainShell({
 const styles =
   StyleSheet.create({
 
+    loadingScreen: {
+      flex: 1,
+    },
+
+
     shell: {
       flex: 1,
       overflow: "hidden",
     },
 
+
     safeArea: {
       flex: 1,
+      backgroundColor:
+        "transparent",
     },
 
-    shellBlobTop: {
+
+    topBlob: {
       position: "absolute",
 
-      width: 360,
-      height: 290,
+      width: 450,
+      height: 350,
 
-      top: -205,
+      top: -235,
+      left: -165,
+
+      borderBottomRightRadius:
+        450,
+    },
+
+
+    topBlobSoft: {
+      position: "absolute",
+
+      width: 320,
+      height: 260,
+
+      top: -160,
+      left: -95,
+
+      borderBottomRightRadius:
+        320,
+
+      opacity: 0.48,
+    },
+
+
+    bottomBlob: {
+      position: "absolute",
+
+      width: 480,
+      height: 390,
+
+      right: -190,
+      bottom: -285,
+
+      borderTopLeftRadius:
+        480,
+    },
+
+
+    bottomBlobSoft: {
+      position: "absolute",
+
+      width: 330,
+      height: 280,
+
       right: -125,
+      bottom: -190,
 
-      borderBottomLeftRadius: 300,
-    },
+      borderTopLeftRadius:
+        330,
 
-    shellBlobBottom: {
-      position: "absolute",
-
-      width: 390,
-      height: 320,
-
-      bottom: -235,
-      left: -170,
-
-      borderTopRightRadius: 330,
-    },
-
-    shellBlobSmall: {
-      position: "absolute",
-
-      width: 180,
-      height: 160,
-
-      top: 270,
-      left: -125,
-
-      borderTopRightRadius: 180,
-      borderBottomRightRadius: 180,
-
-      opacity: 0.55,
+      opacity: 0.48,
     },
 
   });
