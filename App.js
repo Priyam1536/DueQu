@@ -23,8 +23,15 @@ import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ItemProvider } from './context/ItemContext';
 import { ReminderProvider } from './context/ReminderContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFonts } from 'expo-font';
 
 export default function App() {
+  useFonts({
+    'Syne-ExtraBold': require('./assets/fonts/Syne-ExtraBold.ttf'),
+    'ArchivoBlack-Regular': require('./assets/fonts/ArchivoBlack-Regular.ttf'),
+  });
+
   return (
     <SafeAreaProvider>
       <ThemeProvider>
@@ -56,18 +63,17 @@ function AppContent() {
   /* SPLASH */
   if (screen === 'splash') {
     return (
-      <>
-        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={theme.background} translucent={false} />
+      <View style={styles.appContainer}>
+        <StatusBar style="light" backgroundColor="#06172d" translucent />
         <SplashScreen onFinish={() => setScreen('onboarding')} />
-      </>
+      </View>
     );
   }
 
   /* ONBOARDING */
   if (screen === 'onboarding') {
     return (
-      <>
-        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={theme.background} translucent={false} />
+      <View style={styles.appContainer}>
         <OnboardingScreen
           onFinish={() => {
             if (isAuthenticated) {
@@ -78,7 +84,7 @@ function AppContent() {
             }
           }}
         />
-      </>
+      </View>
     );
   }
 
@@ -148,7 +154,10 @@ function AppContent() {
         )}
 
         {(mainScreen === 'space' || mainScreen === 'profile') && (
-          <ProfileScreen go={setMainScreen} />
+          <ProfileScreen
+            go={setMainScreen}
+            onReplayOnboarding={() => setScreen('onboarding')}
+          />
         )}
 
         {(mainScreen === 'add_reminder' || mainScreen === 'addReminder') && (
@@ -216,6 +225,12 @@ function MainShell({ children, theme, isDark }) {
 }
 
 const styles = StyleSheet.create({
+  appContainer: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#06172d',
+  },
   loadingScreen: {
     flex: 1,
   },

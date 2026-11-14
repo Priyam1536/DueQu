@@ -14,7 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { useItems } from '../context/ItemContext';
 import ProgressRing from '../components/ProgressRing';
 
-export default function ProfileScreen({ go }) {
+export default function ProfileScreen({ go, onReplayOnboarding }) {
   const { theme, isDark, setThemeMode } = useTheme();
   const { user, signOut } = useAuth() || {};
   const { items } = useItems();
@@ -258,6 +258,17 @@ export default function ProfileScreen({ go }) {
             <Ionicons name="pricetags-outline" size={18} color={isDark ? '#D9F15D' : '#121715'} style={styles.linkIcon} />
             <Text style={[styles.linkText, { color: isDark ? '#FFFFFF' : '#121715' }]}>Categories & labels</Text>
             <Text style={[styles.linkBadge, { color: isDark ? '#D9F15D' : '#121715' }]}>{items.length} items</Text>
+            <Ionicons name="chevron-forward" size={16} color={isDark ? '#8A9994' : '#121715'} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.linkRow, { borderBottomColor: theme.line }]}
+            onPress={onReplayOnboarding}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="sparkles-outline" size={18} color={isDark ? '#D9F15D' : '#121715'} style={styles.linkIcon} />
+            <Text style={[styles.linkText, { color: isDark ? '#FFFFFF' : '#121715' }]}>Replay Onboarding Tour</Text>
+            <Text style={[styles.linkBadge, { color: isDark ? '#D9F15D' : '#121715' }]}>4 slides</Text>
             <Ionicons name="chevron-forward" size={16} color={isDark ? '#8A9994' : '#121715'} />
           </TouchableOpacity>
 
