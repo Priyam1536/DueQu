@@ -1,10 +1,8 @@
-import React, {
-  useState,
-} from "react";
-
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Dimensions,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,519 +12,357 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { sendPasswordResetEmail } from "../../services/authService";
 
-import {
-  Ionicons,
-} from "@expo/vector-icons";
+const { width } = Dimensions.get("window");
 
-import {
-  sendPasswordResetEmail,
-} from "../../services/authService";
+// Modern Non-AI Palette (Unified)
+const PRIMARY = "#5B45FF"; // Electric Royal Indigo
+const BACKGROUND = "#FAF9FC"; // Titanium Alabaster
+const TEXT_PRIMARY = "#0E0E14"; // Jet Obsidian
+const TEXT_SECONDARY = "#5C586B"; // Refined Slate
+const TEXT_MUTED = "#8E8A9C";
+const BORDER = "#E6E2EE";
+const CARD_BG = "#FFFFFF";
 
+export default function ForgotPasswordScreen({ onBack }) {
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
 
-const PURPLE = "#6242E8";
-const BG = "#F8F7FF";
-const BLACK = "#111118";
-const MUTED = "#777281";
-const BORDER = "#DED9E8";
+  const handleReset = async () => {
+    const cleanEmail = email.trim().toLowerCase();
 
+    if (!cleanEmail) {
+      Alert.alert(
+        "Email required",
+        "Enter the email associated with your LifeOS account."
+      );
+      return;
+    }
 
-export default function ForgotPasswordScreen({
-  onBack,
-}) {
-
-  const [
-    email,
-    setEmail,
-  ] = useState("");
-
-  const [
-    loading,
-    setLoading,
-  ] = useState(false);
-
-  const [
-    sent,
-    setSent,
-  ] = useState(false);
-
-
-  const handleReset =
-    async () => {
-
-      const cleanEmail =
-        email
-          .trim()
-          .toLowerCase();
-
-
-      if (!cleanEmail) {
-
-        Alert.alert(
-          "Email required",
-          "Enter the email associated with your LifeOS account."
-        );
-
-        return;
-      }
-
-
-      try {
-
-        setLoading(true);
-
-
-        await sendPasswordResetEmail(
-          cleanEmail
-        );
-
-
-        setSent(true);
-
-      } catch (error) {
-
-        console.error(
-          "Password reset error:",
-          error
-        );
-
-
-        Alert.alert(
-          "Couldn't send reset email",
-          error?.message ||
-            "Please try again."
-        );
-
-      } finally {
-
-        setLoading(false);
-      }
-    };
-
+    try {
+      setLoading(true);
+      await sendPasswordResetEmail(cleanEmail);
+      setSent(true);
+    } catch (error) {
+      console.error("Password reset error:", error);
+      Alert.alert(
+        "Couldn't send reset email",
+        error?.message || "Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <View
-      style={styles.root}
-    >
-
-      <View
-        style={styles.topBlob}
-      />
-
-      <View
-        style={styles.bottomBlob}
-      />
-
+    <View style={styles.root}>
+      {/* Cohesive Ambient Canvas */}
+      <View style={styles.topBlob} />
+      <View style={styles.bottomBlob} />
 
       <KeyboardAvoidingView
         style={styles.keyboard}
-        behavior={
-          Platform.OS === "ios"
-            ? "padding"
-            : "height"
-        }
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
       >
-
         <ScrollView
-          contentContainerStyle={
-            styles.content
-          }
+          contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-
+          {/* Back Button */}
           <Pressable
-            style={styles.backButton}
+            style={({ pressed }) => [
+              styles.backButton,
+              pressed && styles.backButtonPressed,
+            ]}
             onPress={onBack}
-            hitSlop={10}
+            hitSlop={12}
           >
-
-            <Ionicons
-              name="arrow-back"
-              size={20}
-              color={BLACK}
-            />
-
+            <Ionicons name="arrow-back" size={20} color={TEXT_PRIMARY} />
           </Pressable>
 
-
-          <View
-            style={
-              styles.headingArea
-            }
-          >
-
-            <Text
-              style={styles.heading}
-            >
-              {sent
-                ? "Check your email"
-                : "Forgot your password?"}
-            </Text>
-
-
-            <Text
-              style={styles.quote}
-            >
-              {sent
-                ? "We've sent recovery instructions to your email."
-                : "Let's get you back into your LifeOS."}
-            </Text>
-
-          </View>
-
-
           {!sent ? (
-
             <>
-
-              <View
-                style={styles.fieldGroup}
-              >
-
-                <Text
-                  style={styles.label}
-                >
-                  Email
+              {/* Heading */}
+              <View style={styles.headingArea}>
+                <Text style={styles.heading}>Reset password 🔐</Text>
+                <Text style={styles.subheading}>
+                  Enter the email associated with your LifeOS account and we'll
+                  send you recovery instructions.
                 </Text>
+              </View>
 
-
+              {/* Email Input */}
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>Email</Text>
                 <View
-                  style={styles.inputBox}
+                  style={[
+                    styles.inputBox,
+                    isFocused && styles.inputBoxFocused,
+                  ]}
                 >
-
                   <Ionicons
                     name="mail-outline"
                     size={19}
-                    color={MUTED}
+                    color={isFocused ? PRIMARY : TEXT_MUTED}
                   />
-
-
                   <TextInput
                     value={email}
-                    onChangeText={
-                      setEmail
-                    }
+                    onChangeText={setEmail}
                     placeholder="you@example.com"
-                    placeholderTextColor="#A19BAB"
+                    placeholderTextColor={TEXT_MUTED}
                     keyboardType="email-address"
                     autoCapitalize="none"
                     autoCorrect={false}
+                    returnKeyType="done"
+                    onSubmitEditing={handleReset}
                     style={styles.input}
+                    onFocus={() => setIsFocused(true)}
+                    onBlur={() => setIsFocused(false)}
                   />
-
                 </View>
-
               </View>
 
-
+              {/* Submit Button */}
               <Pressable
-                style={[
+                style={({ pressed }) => [
                   styles.primaryButton,
-                  loading &&
-                    styles.disabled,
+                  loading && styles.disabledButton,
+                  pressed && styles.primaryButtonPressed,
                 ]}
-                onPress={
-                  handleReset
-                }
+                onPress={handleReset}
                 disabled={loading}
               >
-
                 {loading ? (
-
-                  <ActivityIndicator
-                    color="#FFFFFF"
-                  />
-
+                  <ActivityIndicator color="#FFFFFF" />
                 ) : (
-
                   <>
-                    <Text
-                      style={
-                        styles.primaryText
-                      }
-                    >
-                      Send reset email
+                    <Text style={styles.primaryButtonText}>
+                      Send Reset Instructions
                     </Text>
-
                     <Ionicons
                       name="arrow-forward"
-                      size={20}
+                      size={19}
                       color="#FFFFFF"
                     />
                   </>
-
                 )}
-
               </Pressable>
-
             </>
-
           ) : (
-
-            <View
-              style={
-                styles.successBox
-              }
-            >
-
-              <View
-                style={
-                  styles.successIcon
-                }
-              >
-
+            /* Sent Confirmation View */
+            <View style={styles.successCard}>
+              <View style={styles.successIconWrap}>
                 <Ionicons
                   name="mail-open-outline"
-                  size={25}
-                  color={PURPLE}
+                  size={36}
+                  color={PRIMARY}
                 />
-
               </View>
 
-
-              <Text
-                style={
-                  styles.successTitle
-                }
-              >
-                Recovery email sent
+              <Text style={styles.successTitle}>Check your inbox</Text>
+              <Text style={styles.successBody}>
+                We sent a password reset link to{"\n"}
+                <Text style={styles.successEmail}>{email}</Text>
               </Text>
 
-
-              <Text
-                style={
-                  styles.successText
-                }
+              <Pressable
+                style={styles.primaryButton}
+                onPress={onBack}
               >
-                Open the email and follow the
-                recovery link to choose your new password.
-              </Text>
-
+                <Text style={styles.primaryButtonText}>Back to Sign In</Text>
+              </Pressable>
             </View>
-
           )}
-
-
-          <Pressable
-            style={
-              styles.backLink
-            }
-            onPress={onBack}
-          >
-
-            <Text
-              style={
-                styles.backText
-              }
-            >
-              Back to
-            </Text>
-
-
-            <Text
-              style={
-                styles.backAccent
-              }
-            >
-              Sign In
-            </Text>
-
-          </Pressable>
-
         </ScrollView>
-
       </KeyboardAvoidingView>
-
     </View>
   );
 }
 
+/* =====================================================
+   STYLES
+===================================================== */
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: BACKGROUND,
+    overflow: "hidden",
+  },
 
-const styles =
-  StyleSheet.create({
+  /* Cohesive Ambient Blobs */
+  topBlob: {
+    position: "absolute",
+    width: width * 0.72,
+    height: width * 0.50,
+    top: -width * 0.22,
+    right: -width * 0.20,
+    backgroundColor: "rgba(91, 69, 255, 0.20)",
+    borderBottomLeftRadius: width,
+  },
+  bottomBlob: {
+    position: "absolute",
+    width: width * 0.65,
+    height: width * 0.48,
+    bottom: -width * 0.24,
+    left: -width * 0.22,
+    backgroundColor: "rgba(91, 69, 255, 0.16)",
+    borderTopRightRadius: width,
+  },
 
-    root: {
-      flex: 1,
-      backgroundColor: BG,
-      overflow: "hidden",
-    },
+  keyboard: {
+    flex: 1,
+  },
+  content: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 26,
+    paddingTop: 36,
+    paddingBottom: 28,
+  },
 
-    topBlob: {
-      position: "absolute",
-      width: 290,
-      height: 190,
-      top: -115,
-      right: -105,
-      backgroundColor:
-        "rgba(183,157,255,0.55)",
-      borderBottomLeftRadius: 180,
-    },
+  backButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: CARD_BG,
+    borderWidth: 1,
+    borderColor: BORDER,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 28,
+    shadowColor: "#251849",
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  backButtonPressed: {
+    backgroundColor: "#F2EFF8",
+  },
 
-    bottomBlob: {
-      position: "absolute",
-      width: 250,
-      height: 185,
-      bottom: -120,
-      left: -120,
-      backgroundColor:
-        "rgba(190,169,255,0.25)",
-      borderTopRightRadius: 180,
-    },
+  headingArea: {
+    marginBottom: 20,
+  },
+  heading: {
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: "800",
+    color: TEXT_PRIMARY,
+    letterSpacing: -1.2,
+  },
+  subheading: {
+    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 22,
+    color: TEXT_SECONDARY,
+    fontWeight: "500",
+  },
 
-    keyboard: {
-      flex: 1,
-    },
+  fieldGroup: {
+    marginTop: 10,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#2C2838",
+    marginBottom: 6,
+    letterSpacing: -0.1,
+  },
+  inputBox: {
+    height: 52,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: CARD_BG,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 15,
+    shadowColor: "#251849",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  inputBoxFocused: {
+    borderColor: PRIMARY,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+  },
+  input: {
+    flex: 1,
+    marginLeft: 10,
+    marginRight: 8,
+    paddingVertical: 0,
+    fontSize: 14,
+    color: TEXT_PRIMARY,
+    fontWeight: "500",
+  },
 
-    content: {
-      flexGrow: 1,
-      justifyContent: "center",
-      paddingHorizontal: 27,
-      paddingTop: 24,
-      paddingBottom: 35,
-    },
+  primaryButton: {
+    height: 56,
+    borderRadius: 28,
+    marginTop: 24,
+    backgroundColor: TEXT_PRIMARY,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    columnGap: 10,
+    shadowColor: TEXT_PRIMARY,
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  primaryButtonPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.99 }],
+  },
+  disabledButton: {
+    opacity: 0.65,
+  },
+  primaryButtonText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#FFFFFF",
+    letterSpacing: -0.2,
+  },
 
-    backButton: {
-      width: 43,
-      height: 43,
-      borderRadius: 22,
-      backgroundColor:
-        "rgba(255,255,255,0.70)",
-      borderWidth: 1,
-      borderColor:
-        "rgba(255,255,255,0.90)",
-      alignItems: "center",
-      justifyContent: "center",
-      marginBottom: 18,
-    },
-
-    headingArea: {
-      alignItems: "center",
-      marginBottom: 20,
-    },
-
-    heading: {
-      fontSize: 29,
-      lineHeight: 35,
-      fontWeight: "800",
-      color: BLACK,
-      letterSpacing: -1,
-      textAlign: "center",
-    },
-
-    quote: {
-      marginTop: 7,
-      maxWidth: 300,
-      fontSize: 14,
-      lineHeight: 20,
-      color: MUTED,
-      fontStyle: "italic",
-      textAlign: "center",
-    },
-
-    fieldGroup: {
-      marginTop: 12,
-    },
-
-    label: {
-      fontSize: 12,
-      fontWeight: "700",
-      color: "#3B3745",
-      marginBottom: 6,
-    },
-
-    inputBox: {
-      height: 52,
-      borderRadius: 15,
-      borderWidth: 1,
-      borderColor: BORDER,
-      backgroundColor:
-        "rgba(255,255,255,0.68)",
-      flexDirection: "row",
-      alignItems: "center",
-      paddingHorizontal: 14,
-    },
-
-    input: {
-      flex: 1,
-      marginLeft: 9,
-      fontSize: 14,
-      color: BLACK,
-    },
-
-    primaryButton: {
-      height: 55,
-      marginTop: 21,
-      borderRadius: 28,
-      backgroundColor: "#171720",
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      columnGap: 10,
-    },
-
-    primaryText: {
-      color: "#FFFFFF",
-      fontSize: 15,
-      fontWeight: "700",
-    },
-
-    disabled: {
-      opacity: 0.65,
-    },
-
-    successBox: {
-      marginTop: 10,
-      padding: 24,
-      borderRadius: 24,
-      borderWidth: 1,
-      borderColor: BORDER,
-      backgroundColor:
-        "rgba(255,255,255,0.72)",
-      alignItems: "center",
-    },
-
-    successIcon: {
-      width: 55,
-      height: 55,
-      borderRadius: 20,
-      backgroundColor:
-        "rgba(98,66,232,0.10)",
-      alignItems: "center",
-      justifyContent: "center",
-    },
-
-    successTitle: {
-      marginTop: 13,
-      fontSize: 16,
-      fontWeight: "800",
-      color: BLACK,
-    },
-
-    successText: {
-      marginTop: 6,
-      fontSize: 11.5,
-      lineHeight: 18,
-      color: MUTED,
-      textAlign: "center",
-    },
-
-    backLink: {
-      flexDirection: "row",
-      justifyContent: "center",
-      marginTop: 18,
-    },
-
-    backText: {
-      fontSize: 11.5,
-      color: MUTED,
-    },
-
-    backAccent: {
-      marginLeft: 5,
-      fontSize: 11.5,
-      fontWeight: "700",
-      color: PURPLE,
-    },
-
-  });
+  /* Success View */
+  successCard: {
+    alignItems: "center",
+    paddingVertical: 20,
+  },
+  successIconWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "rgba(91, 69, 255, 0.10)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
+  },
+  successTitle: {
+    fontSize: 24,
+    fontWeight: "800",
+    color: TEXT_PRIMARY,
+    letterSpacing: -0.6,
+  },
+  successBody: {
+    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 22,
+    color: TEXT_SECONDARY,
+    textAlign: "center",
+    marginBottom: 20,
+  },
+  successEmail: {
+    color: TEXT_PRIMARY,
+    fontWeight: "700",
+  },
+});

@@ -12,7 +12,7 @@ const { width } = Dimensions.get("window");
 
 export default function SplashScreen({ onFinish }) {
   const opacity = useRef(new Animated.Value(0)).current;
-  const scale = useRef(new Animated.Value(0.98)).current;
+  const scale = useRef(new Animated.Value(0.96)).current;
   const spin = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -56,6 +56,7 @@ export default function SplashScreen({ onFinish }) {
 
   return (
     <View style={styles.container}>
+      {/* Cohesive Ambient Canvas */}
       <View style={styles.topBlob} />
       <View style={styles.topBlobSoft} />
       <View style={styles.bottomBlob} />
@@ -97,35 +98,35 @@ export default function SplashScreen({ onFinish }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8F7FF",
+    backgroundColor: "#FAF9FC",
     overflow: "hidden",
   },
   topBlob: {
     position: "absolute",
-    width: width * 0.56,
-    height: width * 0.46,
-    left: -width * 0.18,
-    top: -width * 0.17,
+    width: width * 0.62,
+    height: width * 0.52,
+    left: -width * 0.20,
+    top: -width * 0.18,
     borderBottomRightRadius: width,
-    backgroundColor: "rgba(138,116,255,0.50)",
+    backgroundColor: "rgba(91, 69, 255, 0.20)",
   },
   topBlobSoft: {
     position: "absolute",
-    width: width * 0.42,
-    height: width * 0.30,
+    width: width * 0.44,
+    height: width * 0.32,
     left: -width * 0.08,
     top: -width * 0.07,
     borderBottomRightRadius: width,
-    backgroundColor: "rgba(187,169,255,0.45)",
+    backgroundColor: "rgba(139, 92, 246, 0.14)",
   },
   bottomBlob: {
     position: "absolute",
-    width: width * 0.60,
-    height: width * 0.44,
-    right: -width * 0.20,
+    width: width * 0.65,
+    height: width * 0.48,
+    right: -width * 0.22,
     bottom: -width * 0.16,
     borderTopLeftRadius: width,
-    backgroundColor: "rgba(141,117,255,0.35)",
+    backgroundColor: "rgba(91, 69, 255, 0.16)",
   },
   center: {
     position: "absolute",
@@ -135,30 +136,30 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   logo: {
-    color: "#11131D",
-    fontSize: 52,
+    color: "#0E0E14",
+    fontSize: 54,
     fontWeight: "900",
-    letterSpacing: -2.5,
-    lineHeight: 58,
+    letterSpacing: -2.2,
+    lineHeight: 60,
   },
   logoAccent: {
-    color: "#5C43E8",
+    color: "#5B45FF",
   },
   tagline: {
     marginTop: 8,
-    color: "#1F1D2B",
-    fontSize: 29,
-    lineHeight: 34,
+    color: "#181726",
+    fontSize: 27,
+    lineHeight: 33,
     fontStyle: "italic",
-    fontWeight: "500",
-    letterSpacing: -0.6,
+    fontWeight: "600",
+    letterSpacing: -0.5,
   },
   taglineUnderline: {
-    width: 212,
+    width: 216,
     height: 4,
-    borderRadius: 10,
-    marginTop: 5,
-    backgroundColor: "#B790FF",
+    borderRadius: 8,
+    marginTop: 6,
+    backgroundColor: "#5B45FF",
     transform: [{ rotate: "-1.8deg" }],
   },
   bottomArea: {
@@ -170,18 +171,18 @@ const styles = StyleSheet.create({
   },
   bottomText: {
     textAlign: "center",
-    color: "#2C2848",
+    color: "#5C586B",
     fontSize: 15,
     lineHeight: 23,
     fontWeight: "500",
   },
   loader: {
-    marginTop: 26,
-    width: 18,
-    height: 18,
+    marginTop: 24,
+    width: 22,
+    height: 22,
     borderRadius: 99,
-    borderWidth: 2,
-    borderColor: "#7252F6",
+    borderWidth: 2.5,
+    borderColor: "#5B45FF",
     borderRightColor: "transparent",
     borderBottomColor: "transparent",
   },
