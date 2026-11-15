@@ -11,21 +11,23 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useItems } from '../context/ItemContext';
+import { formatMinorCurrency } from '../utils/currencyRegistry';
 import SearchBar from '../components/SearchBar';
 import FilterPills from '../components/FilterPills';
 import ItemCard from '../components/ItemCard';
 import ItemDetailModal from './ItemDetailModal';
 
-export default function ItemsScreen({ go }) {
+export default function ItemsScreen({ go, onAdd }) {
   const { theme, isDark } = useTheme();
   const {
-    items,
-    dueSoonItems,
-    everythingElseItems,
-    activeItemsCount,
-    monthlyCommitmentsTotal,
+    items = [],
+    dueSoonItems = [],
+    everythingElseItems = [],
+    activeItemsCount = 0,
+    monthlyCommitmentsFormatted = '₹0.00',
+    primaryCurrency = 'INR',
     markPaid,
-  } = useItems();
+  } = useItems() || {};
 
   const [activeFilter, setActiveFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -34,15 +36,27 @@ export default function ItemsScreen({ go }) {
   const [selectedItem, setSelectedItem] = useState(null);
   const [detailVisible, setDetailVisible] = useState(false);
 
+  const safeItems = Array.isArray(items) ? items : [];
+  const safeDueSoon = Array.isArray(dueSoonItems) ? dueSoonItems : [];
+  const safeEverythingElse = Array.isArray(everythingElseItems) ? everythingElseItems : [];
+
   // Filter items
-  const allList = items.length > 0 ? items.map((it) => ({
-    id: it.id,
-    title: it.title,
-    type: it.type,
-    category: it.type,
-    dueText: it.type === 'subscription' ? 'Tomorrow' : (it.type === 'insurance' ? 'Jun 28' : 'Expires Jul 03'),
-    amountFormatted: it.type === 'warranty' ? '' : `$${(((it.price_minor || it.amount_minor || it.premium_minor || it.details?.price_minor || it.details?.amount_minor || 0)) / 100).toFixed(2)}`,
-  })) : [...dueSoonItems, ...everythingElseItems];
+  const allList = safeItems.length > 0
+    ? safeItems.map((it) => {
+        const minor = it.price_minor || it.amount_minor || it.premium_minor
+          || it.details?.price_minor || it.details?.amount_minor || it.details?.premium_amount_minor || 0;
+        const curr = it.currency || it.details?.currency || it.details?.premium_currency || primaryCurrency;
+        return {
+          id: it.id,
+          title: it.title,
+          type: it.type,
+          category: it.category || it.type,
+          dueText: it.dueText || (it.type === 'subscription' ? 'Monthly' : it.type === 'bill' ? 'Due soon' : 'Active'),
+          amountFormatted: minor > 0 ? formatMinorCurrency(minor, curr) : '',
+          item: it,
+        };
+      })
+    : [...safeDueSoon, ...safeEverythingElse];
 
   const filteredList = allList.filter((item) => {
     const title = item.title || item.name || '';
@@ -67,7 +81,8 @@ export default function ItemsScreen({ go }) {
   });
 
   const handleOpenDetail = (item) => {
-    setSelectedItem(item);
+    const resolved = item.item ? item.item : item;
+    setSelectedItem(resolved);
     setDetailVisible(true);
   };
 
@@ -84,7 +99,7 @@ export default function ItemsScreen({ go }) {
           </View>
         </View>
         <Text style={[styles.headerSubtitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-          {items.length} active commitments & coverage
+          {safeItems.length} active commitments & coverage
         </Text>
       </View>
 
@@ -118,7 +133,7 @@ export default function ItemsScreen({ go }) {
               {activeItemsCount} ACTIVE ITEMS
             </Text>
             <Text style={styles.summaryTotal}>
-              ${monthlyCommitmentsTotal.toFixed(2)}{' '}
+              {monthlyCommitmentsFormatted}{' '}
               <Text style={styles.summaryPerMonth}>/ mo</Text>
             </Text>
           </View>
@@ -129,7 +144,28 @@ export default function ItemsScreen({ go }) {
         </LinearGradient>
 
         {/* Dynamic Items Listing */}
-        {activeFilter !== 'All' || searchQuery !== '' ? (
+        {safeItems.length === 0 ? (
+          /* Empty State */
+          <View style={[styles.emptyVaultCard, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
+            <View style={styles.emptyIconWrap}>
+              <Ionicons name="folder-open-outline" size={32} color="#1658F4" />
+            </View>
+            <Text style={[styles.emptyVaultTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
+              Your Vault is empty
+            </Text>
+            <Text style={[styles.emptyVaultSubtitle, { color: theme.textMuted }]}>
+              Add subscriptions, bills, insurance policies, or warranties to organize them in one place.
+            </Text>
+            <TouchableOpacity
+              style={styles.emptyAddBtn}
+              onPress={() => onAdd ? onAdd() : (go && go('home'))}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="add" size={18} color="#121715" />
+              <Text style={styles.emptyAddBtnText}>Add your first item</Text>
+            </TouchableOpacity>
+          </View>
+        ) : activeFilter !== 'All' || searchQuery !== '' ? (
           <View style={styles.groupSection}>
             <View style={styles.groupHeader}>
               <Text style={[styles.groupTitle, { color: isDark ? '#D9F15D' : '#121715' }]}>
@@ -141,57 +177,69 @@ export default function ItemsScreen({ go }) {
                 </Text>
               </View>
             </View>
-            {filteredList.map((item, idx) => (
-              <ItemCard
-                key={item.id || idx}
-                item={item}
-                onPress={() => handleOpenDetail(item)}
-              />
-            ))}
+            {filteredList.length === 0 ? (
+              <View style={[styles.emptyFilterCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <Text style={[styles.emptyFilterText, { color: theme.textMuted }]}>
+                  No items match "{searchQuery || activeFilter}"
+                </Text>
+              </View>
+            ) : (
+              filteredList.map((item, idx) => (
+                <ItemCard
+                  key={item.id || idx}
+                  item={item}
+                  onPress={() => handleOpenDetail(item)}
+                />
+              ))
+            )}
           </View>
         ) : (
           <>
             {/* Due soon Group */}
-            <View style={styles.groupSection}>
-              <View style={styles.groupHeader}>
-                <Text style={[styles.groupTitle, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                  DUE SOON
-                </Text>
-                <View style={[styles.countChip, { backgroundColor: theme.surfaceSoft, borderColor: theme.borderSubtle }]}>
-                  <Text style={[styles.groupBadge, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                    {dueSoonItems.length}
+            {safeDueSoon.length > 0 && (
+              <View style={styles.groupSection}>
+                <View style={styles.groupHeader}>
+                  <Text style={[styles.groupTitle, { color: isDark ? '#D9F15D' : '#121715' }]}>
+                    DUE SOON
                   </Text>
+                  <View style={[styles.countChip, { backgroundColor: theme.surfaceSoft, borderColor: theme.borderSubtle }]}>
+                    <Text style={[styles.groupBadge, { color: isDark ? '#FFFFFF' : '#121715' }]}>
+                      {safeDueSoon.length}
+                    </Text>
+                  </View>
                 </View>
+                {safeDueSoon.map((item, idx) => (
+                  <ItemCard
+                    key={item.id || idx}
+                    item={item}
+                    onPress={() => handleOpenDetail(item)}
+                  />
+                ))}
               </View>
-              {dueSoonItems.map((item, idx) => (
-                <ItemCard
-                  key={item.id || idx}
-                  item={item}
-                  onPress={() => handleOpenDetail(item)}
-                />
-              ))}
-            </View>
+            )}
 
             {/* Everything else Group */}
-            <View style={styles.groupSection}>
-              <View style={styles.groupHeader}>
-                <Text style={[styles.groupTitle, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                  EVERYTHING ELSE
-                </Text>
-                <View style={[styles.countChip, { backgroundColor: theme.surfaceSoft, borderColor: theme.borderSubtle }]}>
-                  <Text style={[styles.groupBadge, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                    {everythingElseItems.length}
+            {safeEverythingElse.length > 0 && (
+              <View style={styles.groupSection}>
+                <View style={styles.groupHeader}>
+                  <Text style={[styles.groupTitle, { color: isDark ? '#D9F15D' : '#121715' }]}>
+                    EVERYTHING ELSE
                   </Text>
+                  <View style={[styles.countChip, { backgroundColor: theme.surfaceSoft, borderColor: theme.borderSubtle }]}>
+                    <Text style={[styles.groupBadge, { color: isDark ? '#FFFFFF' : '#121715' }]}>
+                      {safeEverythingElse.length}
+                    </Text>
+                  </View>
                 </View>
+                {safeEverythingElse.map((item, idx) => (
+                  <ItemCard
+                    key={item.id || idx}
+                    item={item}
+                    onPress={() => handleOpenDetail(item)}
+                  />
+                ))}
               </View>
-              {everythingElseItems.map((item, idx) => (
-                <ItemCard
-                  key={item.id || idx}
-                  item={item}
-                  onPress={() => handleOpenDetail(item)}
-                />
-              ))}
-            </View>
+            )}
           </>
         )}
 
@@ -218,50 +266,55 @@ export default function ItemsScreen({ go }) {
 
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: theme.text }]}>
-                Filter Items
+                Filter Vault
               </Text>
               <TouchableOpacity onPress={() => setSheetVisible(false)}>
-                <Ionicons name="close" size={22} color={theme.text} />
+                <Ionicons name="close" size={20} color={theme.textMuted} />
               </TouchableOpacity>
             </View>
 
             <Text style={[styles.sheetSectionLabel, { color: theme.textMuted }]}>
               STATUS
             </Text>
-
-            {['Active', 'Due soon', 'Expired', 'Archived'].map((status) => {
-              const isSelected = selectedStatus === status;
-              return (
-                <TouchableOpacity
-                  key={status}
-                  style={styles.checkRow}
-                  onPress={() => setSelectedStatus(status)}
-                  activeOpacity={0.7}
-                >
-                  <View
+            <View style={styles.statusFilterRow}>
+              {['Active', 'Paused', 'Archived'].map((status) => {
+                const isSelected = selectedStatus === status;
+                return (
+                  <TouchableOpacity
+                    key={status}
                     style={[
-                      styles.checkbox,
-                      { borderColor: isSelected ? theme.primary : theme.line },
-                      isSelected ? { backgroundColor: theme.primary } : null,
+                      styles.statusPill,
+                      isSelected && {
+                        backgroundColor: '#1658F4',
+                        borderColor: '#1658F4',
+                      },
+                      !isSelected && {
+                        backgroundColor: theme.surfaceSoft,
+                        borderColor: theme.border,
+                      },
                     ]}
+                    onPress={() => setSelectedStatus(status)}
+                    activeOpacity={0.7}
                   >
-                    {isSelected && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
-                  </View>
-                  <Text style={[styles.checkLabel, { color: theme.text }]}>
-                    {status}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+                    <Text
+                      style={[
+                        styles.statusPillText,
+                        { color: isSelected ? '#FFFFFF' : theme.text },
+                      ]}
+                    >
+                      {status}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
             <TouchableOpacity
-              style={[styles.applyButton, { backgroundColor: theme.primary }]}
+              style={[styles.applyBtn, { backgroundColor: '#121715' }]}
               onPress={() => setSheetVisible(false)}
               activeOpacity={0.8}
             >
-              <Text style={styles.applyButtonText}>
-                SHOW {activeItemsCount} ITEMS
-              </Text>
+              <Text style={styles.applyBtnText}>Apply Filters</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -272,7 +325,7 @@ export default function ItemsScreen({ go }) {
         visible={detailVisible}
         item={selectedItem}
         onClose={() => setDetailVisible(false)}
-        onMarkPaid={(id) => markPaid(id, 1799)}
+        onMarkPaid={markPaid}
       />
     </View>
   );
@@ -322,144 +375,190 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 2,
     padding: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     marginVertical: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 14,
+    elevation: 5,
   },
   summaryCount: {
     color: '#D9F15D',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1.2,
     marginBottom: 4,
   },
   summaryTotal: {
     color: '#FFFFFF',
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '900',
-    letterSpacing: -0.6,
+    letterSpacing: -0.5,
   },
   summaryPerMonth: {
-    fontSize: 14,
-    fontWeight: '600',
     color: 'rgba(255, 255, 255, 0.7)',
+    fontSize: 14,
+    fontWeight: '700',
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: 'rgba(217, 241, 93, 0.15)',
-    borderWidth: 1.5,
-    borderColor: '#D9F15D',
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 8,
   },
   statusBadgeText: {
     color: '#D9F15D',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.8,
   },
   groupSection: {
-    marginTop: 20,
+    marginTop: 16,
   },
   groupHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
   groupTitle: {
-    fontSize: 15,
+    fontSize: 11,
     fontWeight: '900',
-    letterSpacing: 0.8,
+    letterSpacing: 1,
   },
   countChip: {
-    borderWidth: 1,
-    borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
   },
   groupBadge: {
-    fontSize: 12,
-    fontWeight: '800',
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  emptyVaultCard: {
+    borderRadius: 20,
+    borderWidth: 2,
+    padding: 24,
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  emptyIconWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(22, 88, 244, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  emptyVaultTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+    marginBottom: 6,
+  },
+  emptyVaultSubtitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 18,
+  },
+  emptyAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#D9F15D',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#121715',
+  },
+  emptyAddBtnText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#121715',
+  },
+  emptyFilterCard: {
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    padding: 20,
+    alignItems: 'center',
+  },
+  emptyFilterText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   sheetOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: 'rgba(18, 23, 21, 0.6)',
     justifyContent: 'flex-end',
   },
   sheetContent: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    borderWidth: 2,
-    borderBottomWidth: 0,
-    paddingHorizontal: 24,
-    paddingBottom: 40,
-    paddingTop: 12,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 2,
+    borderLeftWidth: 2,
+    borderRightWidth: 2,
+    padding: 20,
+    paddingBottom: 36,
   },
   sheetHandle: {
     width: 36,
     height: 4,
     borderRadius: 2,
     alignSelf: 'center',
-    marginBottom: 18,
+    marginBottom: 16,
   },
   sheetHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 18,
   },
   sheetTitle: {
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '900',
-    letterSpacing: -0.4,
   },
   sheetSectionLabel: {
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
+    fontWeight: '900',
+    letterSpacing: 1.2,
     marginBottom: 10,
   },
-  checkRow: {
+  statusFilterRow: {
     flexDirection: 'row',
+    gap: 10,
+    marginBottom: 24,
+  },
+  statusPill: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1.5,
     alignItems: 'center',
-    paddingVertical: 12,
-    gap: 12,
   },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
+  statusPillText: {
+    fontSize: 12,
+    fontWeight: '900',
   },
-  checkLabel: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  applyButton: {
-    height: 50,
+  applyBtn: {
+    paddingVertical: 14,
     borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#121715',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 24,
   },
-  applyButtonText: {
+  applyBtnText: {
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '900',
-    letterSpacing: 1,
   },
 });

@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useItems } from '../context/ItemContext';
+import { formatMinorCurrency } from '../utils/currencyRegistry';
 
 export default function ItemDetailModal({
   visible,
@@ -19,18 +20,29 @@ export default function ItemDetailModal({
   onMarkPaid,
 }) {
   const { theme } = useTheme();
-  const { deleteItem } = useItems();
+  const { deleteItem, markPaid, primaryCurrency } = useItems();
   const [markedPaid, setMarkedPaid] = useState(false);
 
   if (!visible || !item) return null;
 
-  const title = item.title || item.name || 'Spotify Family';
-  const price = item.amountFormatted || item.amount || '$17.99';
-  const category = (item.type || item.cat || 'Subscription').toUpperCase();
+  const title = item.title || item.name || 'Saved Item';
+  const itemCurrency = (item.currency || item.details?.currency || primaryCurrency || 'INR').toUpperCase();
+  const price = item.amountFormatted
+    || (item.price_minor ? formatMinorCurrency(item.price_minor, itemCurrency) : (item.amount || '—'));
+  const category = (item.type || item.cat || item.category || 'Vault').toUpperCase();
+  const frequency = item.frequency || item.billing_frequency || item.details?.billing_frequency || 'Active';
+  const dueDateDisplay = item.dueText || item.due_date || item.next_payment_date || item.expiry_date || 'Scheduled';
 
   const handlePaid = async () => {
-    setMarkedPaid(true);
-    if (onMarkPaid) await onMarkPaid(item.id);
+    try {
+      setMarkedPaid(true);
+      if (item.occurrenceId && markPaid) {
+        await markPaid(item.occurrenceId, item.price_minor, item.id, itemCurrency);
+      }
+      if (onMarkPaid) await onMarkPaid(item.id);
+    } catch (err) {
+      console.warn('Mark paid error:', err);
+    }
   };
 
   const handleDelete = () => {
@@ -47,6 +59,8 @@ export default function ItemDetailModal({
     ]);
   };
 
+  const isAlreadyPaid = markedPaid || item.settlementStatus === 'paid' || item.settlement_status === 'paid';
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -61,7 +75,7 @@ export default function ItemDetailModal({
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.backBtn, { backgroundColor: theme.surfaceSoft }]}
-            onPress={() => Alert.alert('Options', 'Manage, pause or delete this item', [
+            onPress={() => Alert.alert('Options', 'Manage or delete this item', [
               { text: 'Delete Item', style: 'destructive', onPress: handleDelete },
               { text: 'Cancel', style: 'cancel' },
             ])}
@@ -75,7 +89,7 @@ export default function ItemDetailModal({
           {/* Identity Section */}
           <View style={styles.identityRow}>
             <View style={styles.largeLogo}>
-              <Text style={styles.largeLogoText}>{title[0]}</Text>
+              <Text style={styles.largeLogoText}>{title ? title[0] : '•'}</Text>
             </View>
             <View style={styles.identityTextCol}>
               <Text style={[styles.categoryLabel, { color: theme.textMuted }]}>
@@ -85,7 +99,7 @@ export default function ItemDetailModal({
                 {title}
               </Text>
               <Text style={[styles.statusText, { color: theme.textMuted }]}>
-                Active · Monthly
+                {frequency} · {itemCurrency}
               </Text>
             </View>
           </View>
@@ -95,38 +109,39 @@ export default function ItemDetailModal({
             <View style={styles.priceRow}>
               <View>
                 <Text style={[styles.cardEyebrow, { color: theme.textMuted }]}>
-                  NEXT PAYMENT
+                  PAYMENT / DUES
                 </Text>
                 <Text style={[styles.priceLarge, { color: theme.text }]}>
                   {price}
                 </Text>
                 <Text style={[styles.dateSubtitle, { color: theme.textMuted }]}>
-                  Tomorrow · Jun 25, 2025
+                  {dueDateDisplay}
                 </Text>
               </View>
 
               <TouchableOpacity
                 style={[
                   styles.paidButton,
-                  markedPaid
+                  isAlreadyPaid
                     ? { backgroundColor: '#10B981' }
                     : { backgroundColor: theme.accent || '#D9F15D' },
                 ]}
                 onPress={handlePaid}
+                disabled={isAlreadyPaid}
                 activeOpacity={0.8}
               >
                 <Ionicons
                   name="checkmark"
                   size={16}
-                  color={markedPaid ? '#FFFFFF' : '#17201D'}
+                  color={isAlreadyPaid ? '#FFFFFF' : '#17201D'}
                 />
                 <Text
                   style={[
                     styles.paidButtonText,
-                    { color: markedPaid ? '#FFFFFF' : '#17201D' },
+                    { color: isAlreadyPaid ? '#FFFFFF' : '#17201D' },
                   ]}
                 >
-                  {markedPaid ? 'Paid' : 'Mark paid'}
+                  {isAlreadyPaid ? 'Paid' : 'Mark paid'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -135,13 +150,13 @@ export default function ItemDetailModal({
           {/* Details Card */}
           <View style={[styles.cardBlock, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text style={[styles.cardEyebrow, { color: theme.textMuted, marginBottom: 12 }]}>
-              DETAILS
+              RECORD DETAILS
             </Text>
             {[
-              ['Billing cycle', 'Monthly'],
-              ['Payment method', '•••• 4242'],
-              ['Started', 'Aug 25, 2022'],
-              ['Category', 'Entertainment'],
+              ['Frequency', frequency],
+              ['Currency', itemCurrency],
+              ['Due Date', dueDateDisplay],
+              ['Notes', item.notes || 'None recorded'],
             ].map(([k, v], idx) => (
               <View
                 key={k}
@@ -154,42 +169,6 @@ export default function ItemDetailModal({
                 <Text style={[styles.detailVal, { color: theme.text }]}>{v}</Text>
               </View>
             ))}
-          </View>
-
-          {/* Payment History Link */}
-          <TouchableOpacity
-            style={[styles.historyRow, { backgroundColor: theme.surface, borderColor: theme.border }]}
-            onPress={() => Alert.alert('Payment History', '12 payments completed · $215.88 total')}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.iconCircle, { backgroundColor: theme.surfaceSoft }]}>
-              <Ionicons name="time-outline" size={18} color={theme.text} />
-            </View>
-            <View style={styles.historyTextCol}>
-              <Text style={[styles.historyTitle, { color: theme.text }]}>
-                Payment history
-              </Text>
-              <Text style={[styles.historySubtext, { color: theme.textMuted }]}>
-                12 payments · $215.88 total
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
-          </TouchableOpacity>
-
-          {/* Reminder Card */}
-          <View style={[styles.reminderCard, { backgroundColor: theme.surfaceSoft, borderColor: theme.border }]}>
-            <Ionicons name="notifications-outline" size={20} color="#1658F4" />
-            <View style={styles.reminderTextCol}>
-              <Text style={[styles.reminderTitle, { color: theme.text }]}>
-                Reminder set
-              </Text>
-              <Text style={[styles.reminderSubtext, { color: theme.textMuted }]}>
-                2 days before each payment
-              </Text>
-            </View>
-            <TouchableOpacity onPress={() => Alert.alert('Edit Reminder', 'Adjust notification timing')}>
-              <Text style={[styles.editLink, { color: theme.primary }]}>Edit</Text>
-            </TouchableOpacity>
           </View>
 
           {/* Delete Action Button */}

@@ -42,6 +42,11 @@ export default function OnboardingScreen({ onFinish }) {
     try {
       await AsyncStorage.setItem('lifeos-figma-onboarding-v1-complete', 'true');
       await AsyncStorage.setItem('lifeos-onboarding-complete', 'true');
+      const existingCurr = await AsyncStorage.getItem('@lifeos_default_currency');
+      if (!existingCurr) {
+        await AsyncStorage.setItem('@lifeos_default_currency', 'INR');
+        await AsyncStorage.setItem('@lifeos_default_region', 'IN');
+      }
     } catch (e) {
       console.warn('Failed to save onboarding completion state:', e);
     }

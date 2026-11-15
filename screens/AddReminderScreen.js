@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useReminders } from '../context/ReminderContext';
+import { useItems } from '../context/ItemContext';
+import { getCurrencySymbol } from '../utils/currencyRegistry';
+import { todayCivil, addDays, parseCivilDate } from '../utils/scheduleCalculator';
 import { parseDisplayDate } from '../utils/dateUtils';
+import CustomDatePickerModal from '../components/CustomDatePickerModal';
+import CurrencyPickerModal from '../components/CurrencyPickerModal';
 
 const CATEGORIES = [
   { id: 'Bills', label: 'Bills', icon: 'receipt-outline', color: '#F59E0B' },
@@ -34,14 +39,41 @@ const SCHEDULES = [
 export default function AddReminderScreen({ onBack, onDone }) {
   const { theme, isDark } = useTheme();
   const { addReminder } = useReminders() || {};
+  const { accountCurrency, addItem } = useItems() || {};
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Bills');
   const [amount, setAmount] = useState('');
-  const [dateText, setDateText] = useState('');
+  const [selectedCurrency, setSelectedCurrency] = useState(accountCurrency || 'INR');
+  const [frequency, setFrequency] = useState('one_time');
+  const [dateText, setDateText] = useState(todayCivil());
   const [notes, setNotes] = useState('');
   const [selectedDays, setSelectedDays] = useState([30, 7, 1]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [datePickerVisible, setDatePickerVisible] = useState(false);
+  const [currencyPickerVisible, setCurrencyPickerVisible] = useState(false);
+
+  useEffect(() => {
+    if (accountCurrency) {
+      setSelectedCurrency(accountCurrency);
+    }
+  }, [accountCurrency]);
+
+  const formattedDateText = useMemo(() => {
+    try {
+      if (dateText && /^\d{4}-\d{2}-\d{2}$/.test(dateText)) {
+        const { year, month, day } = parseCivilDate(dateText);
+        const monthNames = [
+          'January', 'February', 'March', 'April', 'May', 'June',
+          'July', 'August', 'September', 'October', 'November', 'December',
+        ];
+        return `${day} ${monthNames[month - 1]} ${year}`;
+      }
+    } catch {
+      // fallback
+    }
+    return dateText || todayCivil();
+  }, [dateText]);
 
   const toggleSchedule = (val) => {
     setSelectedDays((prev) =>
@@ -55,7 +87,7 @@ export default function AddReminderScreen({ onBack, onDone }) {
     setDateText(cleaned);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!title.trim()) {
       Alert.alert('Missing Field', 'Please enter a name or description for this reminder.');
       return;
@@ -83,9 +115,32 @@ export default function AddReminderScreen({ onBack, onDone }) {
           title: title.trim(),
           category,
           amount: amount.trim(),
-          dueDate: normalizedDate,
+          currency: selectedCurrency,
+          dueDate: normalizedDate || todayCivil(),
           notes: notes.trim(),
           reminderDays: selectedDays,
+        });
+      }
+
+      // Always save as an item in SQLite through ItemContext
+      if (addItem) {
+        const categoryMap = {
+          Bills: 'bill',
+          Subscriptions: 'subscription',
+          Warranties: 'warranty',
+          Insurance: 'insurance',
+          EMI: 'emi',
+          Other: 'document',
+        };
+        const itemType = categoryMap[category] || 'bill';
+        await addItem({
+          type: itemType,
+          title: title.trim(),
+          price: (amount && amount.trim()) ? amount.trim() : null,
+          currency: selectedCurrency,
+          frequency: frequency || (category === 'Subscriptions' ? 'monthly' : 'one_time'),
+          nextPaymentDate: normalizedDate || todayCivil(),
+          notes: notes.trim(),
         });
       }
 
@@ -248,7 +303,13 @@ export default function AddReminderScreen({ onBack, onDone }) {
                           : '#121715',
                       },
                     ]}
-                    onPress={() => setCategory(cat.id)}
+                    onPress={() => {
+                      setCategory(cat.id);
+                      if (cat.id === 'Subscriptions') setFrequency('monthly');
+                      else if (cat.id === 'Insurance') setFrequency('yearly');
+                      else if (cat.id === 'Bills' || cat.id === 'EMI') setFrequency('monthly');
+                      else setFrequency('one_time');
+                    }}
                     activeOpacity={0.7}
                   >
                     <Ionicons
@@ -300,9 +361,16 @@ export default function AddReminderScreen({ onBack, onDone }) {
                 },
               ]}
             >
-              <View style={[styles.currencyBox, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(18, 23, 21, 0.08)' }]}>
-                <Text style={[styles.currencyPrefix, { color: isDark ? '#D9F15D' : '#121715' }]}>$</Text>
-              </View>
+              <TouchableOpacity
+                style={[styles.currencyBox, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(18, 23, 21, 0.08)' }]}
+                onPress={() => setCurrencyPickerVisible(true)}
+                activeOpacity={0.7}
+                accessibilityLabel="Select currency"
+              >
+                <Text style={[styles.currencyPrefix, { color: isDark ? '#D9F15D' : '#121715' }]}>
+                  {getCurrencySymbol(selectedCurrency)}
+                </Text>
+              </TouchableOpacity>
               <TextInput
                 style={[styles.textInput, { color: isDark ? '#FFFFFF' : '#121715' }]}
                 placeholder="0.00"
@@ -311,16 +379,64 @@ export default function AddReminderScreen({ onBack, onDone }) {
                 value={amount}
                 onChangeText={setAmount}
               />
-              <Text style={[styles.currencyCode, { color: isDark ? '#D9F15D' : '#121715' }]}>USD</Text>
+              <TouchableOpacity
+                style={[styles.currencyTogglePill, { backgroundColor: isDark ? '#1C2622' : '#EEF0EC', borderColor: isDark ? '#2E3D36' : '#121715' }]}
+                onPress={() => setCurrencyPickerVisible(true)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.currencyCode, { color: isDark ? '#D9F15D' : '#121715' }]}>
+                  {selectedCurrency} ▾
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
 
-          {/* Due Date */}
+          {/* Recurrence / Frequency */}
           <View style={styles.inputGroup}>
             <Text style={[styles.inputLabel, { color: isDark ? '#D9F15D' : '#121715' }]}>
-              DUE DATE (DD-MM-YYYY OR YYYY-MM-DD)
+              RECURRENCE
             </Text>
-            <View
+            <View style={styles.frequencyChipsRow}>
+              {[
+                { id: 'one_time', label: 'One-time' },
+                { id: 'daily', label: 'Daily' },
+                { id: 'weekly', label: 'Weekly' },
+                { id: 'monthly', label: 'Monthly' },
+                { id: 'yearly', label: 'Yearly' },
+              ].map((f) => {
+                const isSel = frequency === f.id;
+                return (
+                  <TouchableOpacity
+                    key={f.id}
+                    style={[
+                      styles.frequencyChip,
+                      isSel
+                        ? [styles.frequencyChipActive, { backgroundColor: isDark ? '#D9F15D' : '#121715' }]
+                        : { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' },
+                    ]}
+                    onPress={() => setFrequency(f.id)}
+                    activeOpacity={0.7}
+                  >
+                    <Text
+                      style={[
+                        styles.frequencyChipText,
+                        { color: isSel ? (isDark ? '#121715' : '#FFFFFF') : (isDark ? '#FFFFFF' : '#121715') },
+                      ]}
+                    >
+                      {f.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Due Date - In-App Custom Calendar Modal */}
+          <View style={styles.inputGroup}>
+            <Text style={[styles.inputLabel, { color: isDark ? '#D9F15D' : '#121715' }]}>
+              DUE DATE
+            </Text>
+            <TouchableOpacity
               style={[
                 styles.textInputWrap,
                 {
@@ -328,6 +444,8 @@ export default function AddReminderScreen({ onBack, onDone }) {
                   borderColor: isDark ? theme.border : '#121715',
                 },
               ]}
+              onPress={() => setDatePickerVisible(true)}
+              activeOpacity={0.7}
             >
               <Ionicons
                 name="calendar-outline"
@@ -335,16 +453,53 @@ export default function AddReminderScreen({ onBack, onDone }) {
                 color={isDark ? '#D9F15D' : '#121715'}
                 style={{ marginRight: 8 }}
               />
-              <TextInput
-                style={[styles.textInput, { color: isDark ? '#FFFFFF' : '#121715' }]}
-                placeholder="e.g. 25-06-2025"
-                placeholderTextColor={isDark ? '#6A7874' : '#94A3B8'}
-                value={dateText}
-                onChangeText={handleDateChange}
-              />
-              <View style={[styles.dateBadge, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(18, 23, 21, 0.08)' }]}>
-                <Text style={[styles.dateBadgeText, { color: isDark ? '#D9F15D' : '#121715' }]}>CIVIL DATE</Text>
-              </View>
+              <Text style={[styles.pickerValueText, { flex: 1, color: isDark ? '#FFFFFF' : '#121715' }]}>
+                {formattedDateText}
+              </Text>
+              <Ionicons name="chevron-down" size={16} color={isDark ? '#D9F15D' : '#121715'} />
+            </TouchableOpacity>
+
+            {/* Quick Date Presets */}
+            <View style={styles.datePresetRow}>
+              {[
+                { label: 'Today', date: todayCivil() },
+                { label: 'Tomorrow', date: addDays(todayCivil(), 1) },
+                { label: '+7 Days', date: addDays(todayCivil(), 7) },
+                { label: '+30 Days', date: addDays(todayCivil(), 30) },
+              ].map((p) => {
+                const isSelected = dateText === p.date;
+                return (
+                  <TouchableOpacity
+                    key={p.label}
+                    style={[
+                      styles.datePresetChip,
+                      {
+                        backgroundColor: isSelected
+                          ? (isDark ? '#D9F15D' : '#121715')
+                          : theme.surface,
+                        borderColor: isSelected
+                          ? (isDark ? '#D9F15D' : '#121715')
+                          : isDark ? theme.border : '#121715',
+                      },
+                    ]}
+                    onPress={() => setDateText(p.date)}
+                    activeOpacity={0.7}
+                  >
+                    <Text
+                      style={[
+                        styles.datePresetText,
+                        {
+                          color: isSelected
+                            ? (isDark ? '#121715' : '#FFFFFF')
+                            : (isDark ? '#FFFFFF' : '#121715'),
+                        },
+                      ]}
+                    >
+                      {p.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           </View>
 
@@ -473,6 +628,24 @@ export default function AddReminderScreen({ onBack, onDone }) {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* Interactive Custom Date Picker Modal */}
+      <CustomDatePickerModal
+        visible={datePickerVisible}
+        value={dateText}
+        onConfirm={(d) => setDateText(d)}
+        onClose={() => setDatePickerVisible(false)}
+        isDark={isDark}
+      />
+
+      {/* Multi-Currency Selector Modal */}
+      <CurrencyPickerModal
+        visible={currencyPickerVisible}
+        selectedCurrency={selectedCurrency}
+        onSelect={(c) => setSelectedCurrency(c)}
+        onClose={() => setCurrencyPickerVisible(false)}
+        isDark={isDark}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -745,5 +918,50 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '900',
     letterSpacing: 1,
+  },
+  currencyTogglePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    marginLeft: 6,
+  },
+  pickerValueText: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  frequencyChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  frequencyChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1.5,
+  },
+  frequencyChipActive: {
+    borderColor: '#121715',
+  },
+  frequencyChipText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  datePresetRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+    flexWrap: 'wrap',
+  },
+  datePresetChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1.5,
+  },
+  datePresetText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
 });

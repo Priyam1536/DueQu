@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -13,47 +13,62 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import Svg, {
+  Defs,
+  LinearGradient as SvgLinearGradient,
+  RadialGradient,
+  Rect,
+  Stop,
+} from "react-native-svg";
 import {
   signInWithEmail,
   signInWithGoogle,
+  signInWithApple,
 } from "../../services/authService";
+import { authTokens } from "../../theme/authTokens";
+import { validateEmail } from "../../utils/emailValidator";
+import { useAuth } from "../../context/AuthContext";
 
 const { width } = Dimensions.get("window");
 
-// Modern Non-AI Palette (Unified with Splash and Onboarding)
-const PRIMARY = "#5B45FF"; // Electric Royal Indigo
-const BACKGROUND = "#FAF9FC"; // Titanium Alabaster
-const TEXT_PRIMARY = "#0E0E14"; // Jet Obsidian
-const TEXT_SECONDARY = "#5C586B"; // Refined Slate
-const TEXT_MUTED = "#8E8A9C";
-const BORDER = "#E6E2EE";
-const CARD_BG = "#FFFFFF";
+// Official LIFO Mascot Asset from Figma Export (Preserved transparent PNG)
+const LIFO_MASCOT = require("../../assets/auth/lifo-mascot.png");
+const GOOGLE_ICON = require("../../assets/google.png");
 
 export default function LoginScreen({
   onSignUp,
   onForgotPassword,
   onLogin,
   onGuestLogin,
+  onBack,
 }) {
+  const insets = useSafeAreaInsets();
+  const { setActiveUserProfile } = useAuth() || {};
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const [socialLoading, setSocialLoading] = useState(null);
   const [focusedField, setFocusedField] = useState(null);
 
+  // Standards-compliant RFC 5321/5322 & IANA TLD email format validation
+  const emailValidation = useMemo(() => validateEmail(email), [email]);
+  const isValidEmail = emailValidation.isValid;
+
   /* =====================================================
-     EMAIL SIGN IN
+     EMAIL SIGN IN (Supabase Integration)
   ===================================================== */
   const handleSignIn = async () => {
     if (loading) return;
 
     const cleanEmail = email.trim().toLowerCase();
-
-    if (!cleanEmail) {
-      Alert.alert("Email required", "Please enter your email.");
+    const emailCheck = validateEmail(cleanEmail);
+    if (!emailCheck.isValid) {
+      Alert.alert("Invalid Email", emailCheck.reason || "Please enter a valid email address.");
       return;
     }
 
@@ -64,14 +79,21 @@ export default function LoginScreen({
 
     try {
       setLoading(true);
-      await signInWithEmail({
+      const authResult = await signInWithEmail({
         email: cleanEmail,
         password,
       });
+
+      if (authResult?.user && setActiveUserProfile) {
+        await setActiveUserProfile(authResult.user);
+      }
       onLogin?.();
     } catch (error) {
       console.error("Sign in error:", error);
-      Alert.alert("Couldn't sign in", getAuthErrorMessage(error));
+      Alert.alert(
+        "Couldn't sign in",
+        error?.message || "Please check your credentials and try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -81,567 +103,684 @@ export default function LoginScreen({
      GOOGLE SIGN IN
   ===================================================== */
   const handleGoogle = async () => {
-    if (googleLoading) return;
-
+    if (socialLoading) return;
     try {
-      setGoogleLoading(true);
+      setSocialLoading("google");
       await signInWithGoogle();
       onLogin?.();
     } catch (error) {
       console.error("Google sign in error:", error);
       Alert.alert(
         "Google sign in failed",
-        error?.message || "Please try again."
+        error?.message || "Please check provider configuration and try again."
       );
     } finally {
-      setGoogleLoading(false);
+      setSocialLoading(null);
     }
   };
 
+  /* =====================================================
+     APPLE SIGN IN
+  ===================================================== */
+  const handleApple = async () => {
+    if (socialLoading) return;
+    try {
+      setSocialLoading("apple");
+      await signInWithApple();
+      onLogin?.();
+    } catch (error) {
+      console.error("Apple sign in error:", error);
+      Alert.alert(
+        "Apple sign in failed",
+        error?.message || "Please check provider configuration and try again."
+      );
+    } finally {
+      setSocialLoading(null);
+    }
+  };
+
+  const handleHelp = () => {
+    Alert.alert(
+      "LifeOS Support",
+      "Need assistance logging into your account? Contact support at help@lifeos.app"
+    );
+  };
+
   return (
-    <View style={styles.root}>
-      {/* Cohesive Ambient Canvas - matches Splash & Onboarding */}
-      <View style={styles.topBlob} />
-      <View style={styles.bottomBlob} />
+    <View style={styles.container}>
+      {/* High-contrast dark status bar icons */}
+      <StatusBar style="dark" backgroundColor="transparent" translucent />
+
+      {/* Atmospheric Dual-Tone SVG Background blending pink & deep slate teal exactly like Figma reference */}
+      <Svg
+        pointerEvents="none"
+        width="100%"
+        height="100%"
+        style={StyleSheet.absoluteFill}
+        viewBox="0 0 390 844"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        <Defs>
+          {/* Base Surface Gradient ending at soft lilac-pink #f2d9f8 for seamless color blending */}
+          <SvgLinearGradient id="loginBase" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#eef5fa" />
+            <Stop offset="0.46" stopColor="#ffffff" />
+            <Stop offset="0.7" stopColor="#fffbff" />
+            <Stop offset="1" stopColor="#f2d9f8" />
+          </SvgLinearGradient>
+
+          {/* Upper Deep Slate Teal Treatment extending to subtitle region */}
+          <RadialGradient id="loginTopRight" cx="88%" cy="13%" rx="36%" ry="31%">
+            <Stop offset="0" stopColor="#183b43" stopOpacity={0.16} />
+            <Stop offset="1" stopColor="#183b43" stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="loginTopLeft" cx="23%" cy="6%" rx="34%" ry="29%">
+            <Stop offset="0" stopColor="#234d57" stopOpacity={0.18} />
+            <Stop offset="1" stopColor="#234d57" stopOpacity={0} />
+          </RadialGradient>
+
+          {/* Bottom Atmosphere: Pure Soft Pastel Pink spanning from Left to Right */}
+          <RadialGradient id="loginBottomLeft" cx="26%" cy="90%" rx="52%" ry="36%">
+            <Stop offset="0" stopColor="#f59aef" stopOpacity={0.42} />
+            <Stop offset="0.7" stopColor="#f59aef" stopOpacity={0.18} />
+            <Stop offset="1" stopColor="#f59aef" stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="loginBottomRight" cx="78%" cy="92%" rx="52%" ry="36%">
+            <Stop offset="0" stopColor="#f59aef" stopOpacity={0.40} />
+            <Stop offset="0.7" stopColor="#f59aef" stopOpacity={0.18} />
+            <Stop offset="1" stopColor="#f59aef" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+
+        <Rect width="100%" height="100%" fill="url(#loginBase)" />
+        <Rect width="100%" height="100%" fill="url(#loginTopRight)" />
+        <Rect width="100%" height="100%" fill="url(#loginTopLeft)" />
+        <Rect width="100%" height="100%" fill="url(#loginBottomLeft)" />
+        <Rect width="100%" height="100%" fill="url(#loginBottomRight)" />
+      </Svg>
 
       <KeyboardAvoidingView
-        style={styles.keyboard}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1 }}
       >
         <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingTop: Math.max(insets.top, 20) + 4,
+              paddingBottom: Math.max(insets.bottom, 28) + 24,
+            },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
         >
-          {/* Header Area */}
-          <View style={styles.headingArea}>
-            <Text style={styles.heading}>Welcome back 👋</Text>
-            <Text style={styles.quote}>
-              A quieter way to keep life together.
-            </Text>
-          </View>
+          {/* Top Header: Circular Back, Centered Title, Circular Help */}
+          <View style={styles.topBar}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.navCircleBtn,
+                { opacity: pressed ? 0.75 : 1 },
+              ]}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              onPress={onBack}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+            >
+              <Ionicons name="arrow-back" size={20} color="#0B1425" />
+            </Pressable>
 
-          {/* Mode Switcher */}
-          <View style={styles.modeSwitch}>
-            <View style={styles.modeActive}>
-              <Text style={styles.modeActiveText}>Sign In</Text>
-            </View>
+            <Text style={styles.topBarTitle}>Log in</Text>
 
             <Pressable
-              style={styles.modeInactive}
-              onPress={onSignUp}
-              hitSlop={8}
+              style={({ pressed }) => [
+                styles.navCircleBtn,
+                { opacity: pressed ? 0.75 : 1 },
+              ]}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              onPress={handleHelp}
+              accessibilityRole="button"
+              accessibilityLabel="Help and support"
             >
-              <Text style={styles.modeInactiveText}>Sign Up</Text>
+              <Text style={styles.helpText}>?</Text>
             </Pressable>
           </View>
 
-          {/* Email Input */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.label}>Email</Text>
-            <View
-              style={[
-                styles.inputBox,
-                focusedField === "email" && styles.inputBoxFocused,
-              ]}
-            >
-              <Ionicons
-                name="mail-outline"
-                size={19}
-                color={focusedField === "email" ? PRIMARY : TEXT_MUTED}
-              />
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                placeholder="you@example.com"
-                placeholderTextColor={TEXT_MUTED}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="next"
-                style={styles.input}
-                onFocus={() => setFocusedField("email")}
-                onBlur={() => setFocusedField(null)}
-              />
-            </View>
+          {/* LIFO Mascot with Soft Aura (Scale matched to reference) */}
+          <View style={styles.mascotWrap}>
+            <View style={styles.mascotGlow} />
+            <Image
+              source={LIFO_MASCOT}
+              style={styles.mascotImage}
+              resizeMode="contain"
+              accessibilityLabel="Official Lifo mascot waving"
+            />
           </View>
 
-          {/* Password Input */}
-          <View style={styles.fieldGroup}>
-            <Text style={styles.label}>Password</Text>
-            <View
-              style={[
-                styles.inputBox,
-                focusedField === "password" && styles.inputBoxFocused,
-              ]}
-            >
-              <Ionicons
-                name="lock-closed-outline"
-                size={19}
-                color={focusedField === "password" ? PRIMARY : TEXT_MUTED}
-              />
-              <TextInput
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Enter your password"
-                placeholderTextColor={TEXT_MUTED}
-                secureTextEntry={!showPassword}
-                returnKeyType="done"
-                onSubmitEditing={handleSignIn}
-                style={styles.input}
-                onFocus={() => setFocusedField("password")}
-                onBlur={() => setFocusedField(null)}
-              />
-              <Pressable
-                onPress={() => setShowPassword(!showPassword)}
-                hitSlop={10}
+          {/* Intro Heading & Approved LifeOS Copy with Custom Capsule 'o' (Welcome back!) */}
+          <View style={styles.introSection}>
+            <View style={styles.styledHeadingRow} accessibilityLabel="Welcome back!">
+              <Text style={styles.headingTitle}>Welc</Text>
+              <View style={styles.capsulePillO} />
+              <Text style={styles.headingTitle}>me back!</Text>
+            </View>
+            <Text style={styles.headingSubtitle}>
+              Your life, right where you left it.
+            </Text>
+          </View>
+
+          {/* Form Fields Stack */}
+          <View style={styles.formContainer}>
+            {/* Input 1: Email Address (Persistent container: opens in one tap without remounting) */}
+            <View style={styles.inputWrapper}>
+              <View
+                style={[
+                  styles.inputShell,
+                  focusedField === "email"
+                    ? styles.inputShellFocused
+                    : styles.inputShellUnfocused,
+                ]}
               >
-                <Ionicons
-                  name={showPassword ? "eye-outline" : "eye-off-outline"}
-                  size={20}
-                  color={TEXT_MUTED}
-                />
+                {focusedField === "email" && (
+                  <LinearGradient
+                    colors={authTokens.colors.inputFocusRing}
+                    locations={authTokens.colors.inputFocusRingLocations}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="none"
+                  />
+                )}
+                <View
+                  style={[
+                    styles.inputInner,
+                    focusedField === "email"
+                      ? styles.inputInnerActive
+                      : styles.inputInnerInactive,
+                  ]}
+                >
+                  <View style={styles.inputIconContainer}>
+                    <Ionicons name="mail-outline" size={21} color="#111820" />
+                  </View>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Email address"
+                    placeholderTextColor="#92939A"
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    onFocus={() => setFocusedField("email")}
+                    onBlur={() => setFocusedField(null)}
+                  />
+                  {isValidEmail && (
+                    <View style={styles.validCheckCircle}>
+                      {/* checkmark-circle-outline indicator */}
+                      <Ionicons
+                        name="checkmark"
+                        size={13}
+                        color="#64AAF0"
+                      />
+                    </View>
+                  )}
+                </View>
+              </View>
+            </View>
+
+            {/* Input 2: Password with Visibility Toggle (Persistent container: opens in one tap) */}
+            <View style={styles.inputWrapper}>
+              <View
+                style={[
+                  styles.inputShell,
+                  focusedField === "password"
+                    ? styles.inputShellFocused
+                    : styles.inputShellUnfocused,
+                ]}
+              >
+                {focusedField === "password" && (
+                  <LinearGradient
+                    colors={authTokens.colors.inputFocusRing}
+                    locations={authTokens.colors.inputFocusRingLocations}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={StyleSheet.absoluteFill}
+                    pointerEvents="none"
+                  />
+                )}
+                <View
+                  style={[
+                    styles.inputInner,
+                    focusedField === "password"
+                      ? styles.inputInnerActive
+                      : styles.inputInnerInactive,
+                  ]}
+                >
+                  <View style={styles.inputIconContainer}>
+                    <Ionicons name="lock-closed-outline" size={21} color="#111820" />
+                  </View>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Password"
+                    placeholderTextColor="#92939A"
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    onFocus={() => setFocusedField("password")}
+                    onBlur={() => setFocusedField(null)}
+                  />
+                  <Pressable
+                    style={styles.inputActionBtn}
+                    onPress={() => setShowPassword(!showPassword)}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                  >
+                    <Ionicons
+                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      size={21}
+                      color="#10161D"
+                    />
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+
+            {/* Forgot Password Link */}
+            <View style={styles.forgotWrapper}>
+              <Pressable
+                onPress={onForgotPassword}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+              >
+                <Text style={styles.forgotText}>Forgot password?</Text>
+              </Pressable>
+            </View>
+
+            {/* Full-Width 55px Midnight Navy CTA Button */}
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryBtn,
+                { opacity: pressed || loading ? 0.9 : 1 },
+              ]}
+              onPress={handleSignIn}
+              disabled={loading}
+              accessibilityRole="button"
+              accessibilityLabel="Log in"
+            >
+              {loading ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <View style={styles.primaryBtnContent}>
+                  <Text style={styles.primaryBtnText}>Log in</Text>
+                  <Ionicons
+                    name="arrow-forward"
+                    size={18}
+                    color="#FFFFFF"
+                    style={{ marginLeft: 10 }}
+                  />
+                </View>
+              )}
+            </Pressable>
+
+            {/* Horizontal Divider with "or continue with" */}
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or continue with</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            {/* Equal 50/50 52px Pill Social Buttons: Google & Apple */}
+            <View style={styles.socialRow}>
+              {/* Google Button */}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.socialBtn,
+                  { opacity: pressed || socialLoading === "google" ? 0.75 : 1 },
+                ]}
+                onPress={handleGoogle}
+                disabled={Boolean(socialLoading)}
+                accessibilityRole="button"
+                accessibilityLabel="Continue with Google"
+              >
+                {socialLoading === "google" ? (
+                  <ActivityIndicator size="small" color="#0B1425" />
+                ) : (
+                  <View style={styles.socialBtnContent}>
+                    <Image
+                      source={GOOGLE_ICON}
+                      style={styles.googleIcon}
+                      resizeMode="contain"
+                    />
+                    <Text style={styles.socialBtnText}>Google</Text>
+                  </View>
+                )}
+              </Pressable>
+
+              {/* Apple Button */}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.socialBtn,
+                  { opacity: pressed || socialLoading === "apple" ? 0.75 : 1 },
+                ]}
+                onPress={handleApple}
+                disabled={Boolean(socialLoading)}
+                accessibilityRole="button"
+                accessibilityLabel="Continue with Apple"
+              >
+                {socialLoading === "apple" ? (
+                  <ActivityIndicator size="small" color="#0B1425" />
+                ) : (
+                  <View style={styles.socialBtnContent}>
+                    <Ionicons name="logo-apple" size={20} color="#000000" />
+                    <Text style={styles.socialBtnText}>Apple</Text>
+                  </View>
+                )}
               </Pressable>
             </View>
           </View>
 
-          {/* Options Row */}
-          <View style={styles.optionsRow}>
+          {/* Bottom Switch Link to Sign up (Underline spacing matching reference exactly) */}
+          <View style={styles.switchSection}>
+            <Text style={styles.switchCopy}>
+              Don't have an account?{" "}
+            </Text>
             <Pressable
-              style={styles.rememberRow}
-              onPress={() => setRememberMe(!rememberMe)}
-              hitSlop={8}
+              onPress={onSignUp}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              style={styles.switchLinkWrapper}
             >
-              <View
-                style={[
-                  styles.checkbox,
-                  rememberMe && styles.checkboxChecked,
-                ]}
-              >
-                {rememberMe && (
-                  <Ionicons name="checkmark" size={12} color="#FFFFFF" />
-                )}
-              </View>
-              <Text style={styles.rememberText}>Keep me signed in</Text>
-            </Pressable>
-
-            <Pressable onPress={onForgotPassword} hitSlop={8}>
-              <Text style={styles.forgotText}>Forgot password?</Text>
+              <Text style={styles.switchLink}>Sign up</Text>
             </Pressable>
           </View>
-
-          {/* Primary Action Button */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.primaryButton,
-              loading && styles.disabledButton,
-              pressed && styles.primaryButtonPressed,
-            ]}
-            onPress={handleSignIn}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <>
-                <Text style={styles.primaryButtonText}>Sign In</Text>
-                <Ionicons
-                  name="arrow-forward"
-                  size={19}
-                  color="#FFFFFF"
-                />
-              </>
-            )}
-          </Pressable>
-
-          {/* Divider */}
-          <View style={styles.dividerRow}>
-            <View style={styles.divider} />
-            <Text style={styles.dividerText}>or continue with</Text>
-            <View style={styles.divider} />
-          </View>
-
-          {/* Google OAuth Button */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.googleButton,
-              googleLoading && styles.googleDisabled,
-              pressed && styles.googleButtonPressed,
-            ]}
-            onPress={handleGoogle}
-            disabled={googleLoading}
-          >
-            {googleLoading ? (
-              <ActivityIndicator color={PRIMARY} />
-            ) : (
-              <>
-                <Image
-                  source={require("../../assets/google.png")}
-                  style={styles.googleLogo}
-                />
-                <Text style={styles.googleText}>Continue with Google</Text>
-              </>
-            )}
-          </Pressable>
-
-          {/* Create Account Link */}
-          <View style={styles.bottomLinkRow}>
-            <Text style={styles.bottomLinkText}>New to LifeOS?</Text>
-            <Pressable onPress={onSignUp} hitSlop={8}>
-              <Text style={styles.bottomLinkAccent}>Create account</Text>
-            </Pressable>
-          </View>
-
-          {/* Guest Access Bypass */}
-          <Pressable
-            style={styles.guestButton}
-            onPress={() => (onGuestLogin ? onGuestLogin() : onLogin?.())}
-            hitSlop={10}
-          >
-            <Text style={styles.guestText}>Continue as guest →</Text>
-          </Pressable>
-
-          {/* Terms & Privacy */}
-          <Text style={styles.terms}>
-            By continuing, you agree to our{" "}
-            <Text style={styles.termsAccent}>Terms</Text> and{" "}
-            <Text style={styles.termsAccent}>Privacy Policy</Text>.
-          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
 }
 
-/* =====================================================
-   AUTH ERROR FORMATTING
-===================================================== */
-function getAuthErrorMessage(error) {
-  const message = error?.message || "";
-  const lower = message.toLowerCase();
-
-  if (lower.includes("invalid login credentials")) {
-    return "The email or password is incorrect.";
-  }
-  if (lower.includes("email not confirmed")) {
-    return "Please verify your email before signing in.";
-  }
-  if (lower.includes("too many requests")) {
-    return "Too many attempts. Please wait a little and try again.";
-  }
-  if (lower.includes("network") || lower.includes("failed to fetch")) {
-    return "Unable to connect to the authentication server. You can continue as a guest while offline.";
-  }
-  return message || "Please try again.";
-}
-
-/* =====================================================
-   STYLES
-===================================================== */
 const styles = StyleSheet.create({
-  root: {
+  container: {
     flex: 1,
-    backgroundColor: BACKGROUND,
-    overflow: "hidden",
-  },
-
-  /* Cohesive Ambient Blobs */
-  topBlob: {
-    position: "absolute",
-    width: width * 0.72,
-    height: width * 0.50,
-    top: -width * 0.22,
-    right: -width * 0.20,
-    backgroundColor: "rgba(91, 69, 255, 0.20)",
-    borderBottomLeftRadius: width,
-  },
-  bottomBlob: {
-    position: "absolute",
-    width: width * 0.65,
-    height: width * 0.48,
-    bottom: -width * 0.24,
-    left: -width * 0.22,
-    backgroundColor: "rgba(91, 69, 255, 0.16)",
-    borderTopRightRadius: width,
-  },
-
-  keyboard: {
-    flex: 1,
-  },
-  scroll: {
-    flex: 1,
+    backgroundColor: authTokens.colors.canvasBase,
   },
   scrollContent: {
     flexGrow: 1,
-    justifyContent: "center",
-    paddingHorizontal: 26,
-    paddingTop: 32,
-    paddingBottom: 28,
+    paddingHorizontal: 20,
+    justifyContent: "space-between",
   },
 
-  headingArea: {
-    alignItems: "center",
-    marginTop: 10,
-    marginBottom: 6,
-  },
-  heading: {
-    fontSize: 32,
-    lineHeight: 38,
-    fontWeight: "800",
-    color: TEXT_PRIMARY,
-    letterSpacing: -1.2,
-    textAlign: "center",
-  },
-  quote: {
-    marginTop: 6,
-    maxWidth: 290,
-    fontSize: 14,
-    lineHeight: 20,
-    fontStyle: "italic",
-    fontWeight: "500",
-    color: TEXT_SECONDARY,
-    textAlign: "center",
-  },
-
-  /* Mode Switcher */
-  modeSwitch: {
-    flexDirection: "row",
-    alignSelf: "center",
-    width: 224,
-    height: 44,
-    padding: 3,
-    marginTop: 22,
-    borderRadius: 24,
-    backgroundColor: "rgba(230, 224, 242, 0.75)",
-  },
-  modeActive: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 21,
-    backgroundColor: TEXT_PRIMARY,
-  },
-  modeActiveText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    letterSpacing: -0.1,
-  },
-  modeInactive: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 21,
-  },
-  modeInactiveText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: TEXT_SECONDARY,
-    letterSpacing: -0.1,
-  },
-
-  /* Fields */
-  fieldGroup: {
-    marginTop: 16,
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#2C2838",
-    marginBottom: 6,
-    letterSpacing: -0.1,
-  },
-  inputBox: {
+  /* Top Bar */
+  topBar: {
     height: 52,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: BORDER,
-    backgroundColor: CARD_BG,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 15,
-    shadowColor: "#251849",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-  },
-  inputBoxFocused: {
-    borderColor: PRIMARY,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-  },
-  input: {
-    flex: 1,
-    marginLeft: 10,
-    marginRight: 8,
-    paddingVertical: 0,
-    fontSize: 14,
-    color: TEXT_PRIMARY,
-    fontWeight: "500",
-  },
-
-  /* Options Row */
-  optionsRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 12,
+    marginBottom: 4,
   },
-  rememberRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  checkbox: {
-    width: 18,
-    height: 18,
-    borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: "#B8B2C4",
+  navCircleBtn: {
+    width: authTokens.dimensions.circleNavSize,
+    height: authTokens.dimensions.circleNavSize,
+    borderRadius: authTokens.dimensions.circleNavRadius,
+    backgroundColor: authTokens.colors.circleNavBg,
+    borderWidth: 1,
+    borderColor: authTokens.colors.circleNavBorder,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 8,
+    ...authTokens.shadows.circleNav,
   },
-  checkboxChecked: {
-    backgroundColor: PRIMARY,
-    borderColor: PRIMARY,
+  topBarTitle: {
+    fontFamily: "Outfit_400Regular",
+    fontSize: authTokens.typography.topBarTitleSize,
+    color: authTokens.colors.circleNavIcon,
+    letterSpacing: -0.3,
   },
-  rememberText: {
-    fontSize: 12,
-    color: TEXT_SECONDARY,
-    fontWeight: "500",
-  },
-  forgotText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: PRIMARY,
+  helpText: {
+    fontFamily: "Outfit_600SemiBold",
+    fontSize: 16,
+    color: authTokens.colors.circleNavIcon,
   },
 
-  /* CTA Button */
-  primaryButton: {
-    height: 56,
-    borderRadius: 28,
-    marginTop: 22,
-    backgroundColor: TEXT_PRIMARY,
+  /* Mascot Section with Deep Slate Teal Soft Aura (Scale matched to reference) */
+  mascotWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+    height: 125,
+    marginTop: 0,
+    marginBottom: 2,
+    position: "relative",
+  },
+  mascotGlow: {
+    position: "absolute",
+    width: 125,
+    height: 105,
+    borderRadius: 52,
+    backgroundColor: authTokens.colors.mascotGlow,
+  },
+  mascotImage: {
+    width: 115,
+    height: 120,
+  },
+
+  /* Intro Heading & Subtitle */
+  introSection: {
+    alignItems: "center",
+    marginTop: 4,
+    marginBottom: 16,
+    paddingHorizontal: 8,
+  },
+  styledHeadingRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    columnGap: 10,
-    shadowColor: TEXT_PRIMARY,
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
   },
-  primaryButtonPressed: {
-    opacity: 0.88,
-    transform: [{ scale: 0.99 }],
+  headingTitle: {
+    fontFamily: "Outfit_500Medium",
+    fontSize: 28,
+    color: "#090C13",
+    letterSpacing: -0.7,
+    lineHeight: 34,
   },
-  disabledButton: {
-    opacity: 0.65,
+  capsulePillO: {
+    width: 38,
+    height: 13.5,
+    borderRadius: 6.75,
+    borderWidth: 2.1,
+    borderColor: "#090C13",
+    marginHorizontal: 1.5,
+    marginTop: Platform.OS === "android" ? 8.5 : 7.5,
   },
-  primaryButtonText: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#FFFFFF",
-    letterSpacing: -0.2,
+  headingSubtitle: {
+    fontFamily: "Outfit_400Regular",
+    fontSize: authTokens.typography.subtitleSize,
+    color: authTokens.colors.textSubtitle,
+    marginTop: 6,
+    textAlign: "center",
+    lineHeight: authTokens.typography.subtitleLineHeight,
+    letterSpacing: authTokens.typography.subtitleLetterSpacing,
+  },
+
+  /* Form Container */
+  formContainer: {
+    width: "100%",
+  },
+  inputWrapper: {
+    marginBottom: 8,
+  },
+
+  /* Stable Input Shell: Never unmounts TextInput on focus/blur */
+  inputShell: {
+    height: authTokens.dimensions.inputHeight,
+    borderRadius: authTokens.dimensions.inputRadius,
+    overflow: "hidden",
+    position: "relative",
+  },
+  inputShellFocused: {
+    ...authTokens.shadows.inputFocused,
+  },
+  inputShellUnfocused: {
+    borderWidth: 1,
+    borderColor: authTokens.colors.inputBorderUnfocused,
+    backgroundColor: authTokens.colors.inputBgUnfocused,
+    ...authTokens.shadows.inputUnfocused,
+  },
+  inputInner: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  inputInnerActive: {
+    margin: 2,
+    borderRadius: authTokens.dimensions.inputInnerRadius,
+    backgroundColor: authTokens.colors.inputInnerBg,
+  },
+  inputInnerInactive: {
+    margin: 0,
+    borderRadius: authTokens.dimensions.inputRadius,
+    backgroundColor: "transparent",
+  },
+  inputIconContainer: {
+    width: 52,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  textInput: {
+    flex: 1,
+    height: "100%",
+    fontFamily: "Outfit_400Regular",
+    fontSize: authTokens.typography.inputTextSize,
+    color: authTokens.colors.textInput,
+  },
+  validCheckCircle: {
+    width: 21,
+    height: 21,
+    borderRadius: 10.5,
+    borderWidth: 1.5,
+    borderColor: authTokens.colors.validCheckCircle,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 16,
+  },
+  inputActionBtn: {
+    width: 52,
+    height: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  /* Forgot Password */
+  forgotWrapper: {
+    alignItems: "flex-end",
+    marginTop: 2,
+    marginBottom: 10,
+    paddingRight: 6,
+  },
+  forgotText: {
+    fontFamily: "Outfit_400Regular",
+    color: authTokens.colors.textForgot,
+    fontSize: authTokens.typography.forgotTextSize,
+  },
+
+  /* Primary Button */
+  primaryBtn: {
+    width: "100%",
+    height: 55,
+    borderRadius: authTokens.dimensions.primaryButtonRadius,
+    backgroundColor: authTokens.colors.primaryButtonBg,
+    alignItems: "center",
+    justifyContent: "center",
+    ...authTokens.shadows.primaryBtn,
+  },
+  primaryBtnContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryBtnText: {
+    fontFamily: "Outfit_400Regular",
+    color: authTokens.colors.primaryButtonText,
+    fontSize: authTokens.typography.primaryBtnTextSize,
+    letterSpacing: 0.2,
   },
 
   /* Divider */
   dividerRow: {
+    height: 38,
     flexDirection: "row",
     alignItems: "center",
-    marginVertical: 18,
+    marginVertical: 2,
   },
-  divider: {
+  dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: "#E6E2EE",
+    backgroundColor: authTokens.colors.dividerLine,
   },
   dividerText: {
-    marginHorizontal: 10,
-    fontSize: 11,
-    color: TEXT_MUTED,
-    fontWeight: "500",
+    paddingHorizontal: 12,
+    fontFamily: "Outfit_400Regular",
+    fontSize: authTokens.typography.dividerTextSize,
+    color: authTokens.colors.textMuted,
   },
 
-  /* Google Button */
-  googleButton: {
+  /* Social Buttons */
+  socialRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 8,
+  },
+  socialBtn: {
+    flex: 1,
     height: 52,
-    borderRadius: 16,
+    borderRadius: authTokens.dimensions.socialButtonRadius,
+    backgroundColor: authTokens.colors.socialButtonBg,
     borderWidth: 1,
-    borderColor: BORDER,
-    backgroundColor: CARD_BG,
+    borderColor: authTokens.colors.socialButtonBorder,
+    alignItems: "center",
+    justifyContent: "center",
+    ...authTokens.shadows.socialBtn,
+  },
+  socialBtnContent: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#251849",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
   },
-  googleButtonPressed: {
-    backgroundColor: "#F7F5FC",
-  },
-  googleDisabled: {
-    opacity: 0.65,
-  },
-  googleLogo: {
+  googleIcon: {
     width: 20,
     height: 20,
-    marginRight: 10,
   },
-  googleText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: TEXT_PRIMARY,
+  socialBtnText: {
+    fontFamily: "Outfit_400Regular",
+    fontSize: authTokens.typography.socialBtnTextSize,
+    color: authTokens.colors.socialButtonText,
+    marginLeft: 10,
   },
 
-  /* Bottom Links */
-  bottomLinkRow: {
+  /* Bottom Switch Section with Reference-Accurate Underline Spacing */
+  switchSection: {
     flexDirection: "row",
-    justifyContent: "center",
     alignItems: "center",
-    marginTop: 16,
+    justifyContent: "center",
+    marginTop: 14,
+    marginBottom: 6,
   },
-  bottomLinkText: {
-    fontSize: 12,
-    color: TEXT_SECONDARY,
-    fontWeight: "500",
+  switchCopy: {
+    fontFamily: "Outfit_400Regular",
+    fontSize: authTokens.typography.switchTextSize,
+    color: authTokens.colors.textSwitch,
+    lineHeight: 17,
+    includeFontPadding: false,
   },
-  bottomLinkAccent: {
-    marginLeft: 6,
-    fontSize: 12,
-    fontWeight: "700",
-    color: PRIMARY,
+  switchLinkWrapper: {
+    borderBottomWidth: 1.3,
+    borderBottomColor: authTokens.colors.textLink,
+    paddingBottom: 0.5,
+    justifyContent: "center",
   },
-  guestButton: {
-    alignSelf: "center",
-    marginTop: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  guestText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: TEXT_SECONDARY,
-  },
-
-  /* Terms */
-  terms: {
-    marginTop: 10,
-    paddingHorizontal: 16,
-    fontSize: 10,
-    lineHeight: 15,
-    textAlign: "center",
-    color: TEXT_MUTED,
-  },
-  termsAccent: {
-    color: TEXT_SECONDARY,
-    fontWeight: "600",
+  switchLink: {
+    fontFamily: "Outfit_500Medium",
+    color: authTokens.colors.textLink,
+    fontSize: authTokens.typography.switchTextSize,
+    lineHeight: 17,
+    includeFontPadding: false,
   },
 });

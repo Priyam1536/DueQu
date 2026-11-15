@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,11 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  Modal,
+  FlatList,
+  TextInput,
+  Pressable,
+  Platform,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,31 +18,98 @@ import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useItems } from '../context/ItemContext';
 import ProgressRing from '../components/ProgressRing';
+import { COUNTRIES, searchCountries, getCountryByCode } from '../utils/countryData';
+import { getCurrencySymbol } from '../utils/currencyRegistry';
+import { updateUserProfile } from '../services/authService';
 
-export default function ProfileScreen({ go, onReplayOnboarding }) {
+export default function ProfileScreen({ go, onReplayOnboarding, onSignOut }) {
   const { theme, isDark, setThemeMode } = useTheme();
-  const { user, signOut } = useAuth() || {};
-  const { items } = useItems();
+  const { user, userProfile, signOut } = useAuth() || {};
+  const {
+    items = [],
+    accountCurrency = 'INR',
+    accountRegion = 'IN',
+    setAccountRegion,
+    setAccountCurrency,
+    clearUserData,
+  } = useItems() || {};
 
-  const fullName = user?.user_metadata?.full_name || 'Maya Patel';
-  const initials = fullName
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase() || 'MP';
+  const [countryModalVisible, setCountryModalVisible] = useState(false);
+  const [countrySearch, setCountrySearch] = useState('');
 
-  const handleSignOut = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to log out of your LifeOS?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out',
-        style: 'destructive',
-        onPress: async () => {
-          if (signOut) await signOut();
-        },
-      },
-    ]);
+  const safeItems = Array.isArray(items) ? items : [];
+
+  const fullName =
+    userProfile?.fullName ||
+    user?.user_metadata?.full_name?.trim() ||
+    user?.user_metadata?.name?.trim() ||
+    user?.email?.split('@')[0] ||
+    'LifeOS Member';
+
+  const userEmail = userProfile?.email || user?.email || '';
+
+  const initials = userProfile?.initials ||
+    fullName
+      .split(' ')
+      .filter(Boolean)
+      .map((w) => w[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase() || 'LO';
+
+  const memberYear = userProfile?.memberYear ||
+    (user?.created_at
+      ? new Date(user.created_at).getFullYear()
+      : new Date().getFullYear());
+
+  const currentCountryObj = useMemo(() => {
+    return getCountryByCode(accountRegion) || {
+      name: 'India',
+      code: 'IN',
+      currency: 'INR',
+      currencyName: 'Indian Rupee',
+      symbol: '₹',
+      flag: '🇮🇳',
+    };
+  }, [accountRegion]);
+
+  const filteredCountries = useMemo(() => {
+    return searchCountries(countrySearch);
+  }, [countrySearch]);
+
+  const handleSelectCountry = async (country) => {
+    try {
+      if (setAccountRegion) {
+        await setAccountRegion(country.code, country.currency);
+      }
+      await updateUserProfile({
+        country: country.name,
+        country_code: country.code,
+        default_currency: country.currency,
+        currency: country.currency,
+      });
+      setCountryModalVisible(false);
+      setCountrySearch('');
+    } catch (e) {
+      console.warn('Error updating profile country:', e);
+      setCountryModalVisible(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      if (clearUserData) {
+        clearUserData();
+      }
+      if (signOut) {
+        await signOut();
+      }
+    } catch (e) {
+      console.warn('Sign out error:', e);
+    }
+    if (onSignOut) {
+      onSignOut();
+    }
   };
 
   return (
@@ -76,15 +148,18 @@ export default function ProfileScreen({ go, onReplayOnboarding }) {
 
             <View style={styles.identityInfo}>
               <View style={styles.tierChip}>
-                <Text style={styles.tierTag}>LIFEOS PLUS</Text>
+                <Text style={styles.tierTag}>YOUR SPACE</Text>
               </View>
               <Text style={styles.userName}>{fullName}</Text>
-              <Text style={styles.memberSince}>Member since 2023</Text>
+              {userEmail ? (
+                <Text style={styles.userEmail} numberOfLines={1}>{userEmail}</Text>
+              ) : null}
+              <Text style={styles.memberSince}>Member since {memberYear}</Text>
             </View>
 
             <TouchableOpacity
               style={styles.settingsButton}
-              onPress={() => Alert.alert('Preferences', 'LifeOS Settings & Profile')}
+              onPress={() => Alert.alert('Account Preferences', `Default currency: ${accountCurrency}\nRegion: ${currentCountryObj.name}`)}
               activeOpacity={0.7}
             >
               <Ionicons name="settings-outline" size={18} color="#FFFFFF" />
@@ -95,101 +170,30 @@ export default function ProfileScreen({ go, onReplayOnboarding }) {
           <View style={styles.scoreRow}>
             <View style={styles.scoreNumberCol}>
               <Text style={styles.scoreBig}>
-                92<Text style={styles.scoreDenominator}>/100</Text>
+                {safeItems.length > 0 ? '100' : '0'}<Text style={styles.scoreDenominator}>/100</Text>
               </Text>
             </View>
 
             <View style={styles.scoreTextCol}>
-              <Text style={styles.scoreHeadline}>Life is in good order</Text>
+              <Text style={styles.scoreHeadline}>
+                {safeItems.length > 0 ? 'Life is in good order' : 'Getting started'}
+              </Text>
               <Text style={styles.scoreSubtext}>
-                {items.length} of {items.length} items verified and tracked
+                {safeItems.length} active {safeItems.length === 1 ? 'item' : 'items'} verified and tracked
               </Text>
             </View>
 
             <ProgressRing
               size={48}
               strokeWidth={5}
-              progress={0.92}
+              progress={safeItems.length > 0 ? 1.0 : 0.05}
               color="#D9F15D"
               trackColor="rgba(255, 255, 255, 0.15)"
             />
           </View>
         </LinearGradient>
 
-        {/* YOUR HOUSEHOLD / Family space - Brutalist Card */}
-        <View style={[styles.cardBlock, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
-          <View style={styles.blockHeader}>
-            <View>
-              <Text style={[styles.blockEyebrow, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                YOUR HOUSEHOLD
-              </Text>
-              <Text style={[styles.blockTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                Family space
-              </Text>
-            </View>
-            <TouchableOpacity onPress={() => Alert.alert('Family Space', 'Manage family members')}>
-              <Text style={[styles.blockLink, { color: theme.primary }]}>
-                Manage →
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.familyRow}>
-            <View style={styles.avatarStack}>
-              <View style={[styles.stackAvatar, { backgroundColor: '#D9F15D' }]}>
-                <Text style={styles.stackAvatarText}>MP</Text>
-              </View>
-              <View style={[styles.stackAvatar, { backgroundColor: '#F1BA9D', marginLeft: -8 }]}>
-                <Text style={styles.stackAvatarText}>AP</Text>
-              </View>
-              <View style={[styles.stackAvatar, { backgroundColor: '#A8C9D1', marginLeft: -8 }]}>
-                <Text style={styles.stackAvatarText}>RP</Text>
-              </View>
-              <TouchableOpacity
-                style={[styles.stackPlus, { backgroundColor: theme.surfaceSoft, marginLeft: -8 }]}
-                onPress={() => Alert.alert('Invite Member', 'Send an invite link to household members.')}
-              >
-                <Ionicons name="add" size={16} color={theme.text} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.familyInfo}>
-              <Text style={[styles.familyCount, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                3 people
-              </Text>
-              <Text style={[styles.familySubtext, { color: isDark ? '#C7D6D3' : '#1E2B27' }]}>
-                Sharing {items.length} items
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* 2-Column Tiles: Protection & Reminders */}
-        <View style={styles.tilesRow}>
-          <TouchableOpacity
-            style={[styles.tileCard, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}
-            onPress={() => Alert.alert('Protection', 'Privacy & security are active with local encryption.')}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="shield-checkmark-outline" size={22} color="#1658F4" style={styles.tileIcon} />
-            <Text style={[styles.tileTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>Protection</Text>
-            <Text style={[styles.tileSubtext, { color: isDark ? '#C7D6D3' : '#1E2B27' }]}>Privacy & security</Text>
-            <Ionicons name="chevron-forward" size={14} color={isDark ? '#D9F15D' : '#121715'} style={styles.tileChevron} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.tileCard, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}
-            onPress={() => (go ? go('add_reminder') : Alert.alert('Reminders', 'Smart notifications are enabled 2 days prior to dues.'))}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="notifications-outline" size={22} color="#1658F4" style={styles.tileIcon} />
-            <Text style={[styles.tileTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>Reminders</Text>
-            <Text style={[styles.tileSubtext, { color: isDark ? '#C7D6D3' : '#1E2B27' }]}>Smart alerts on</Text>
-            <Ionicons name="chevron-forward" size={14} color={isDark ? '#D9F15D' : '#121715'} style={styles.tileChevron} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Appearance Panel - Brutalist Segmented Control */}
+        {/* Appearance Panel - Restored Brutalist Segmented Control */}
         <View style={[styles.cardBlock, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
           <View style={styles.appearanceHead}>
             <View style={[styles.settingIconCircle, { backgroundColor: theme.surfaceSoft, borderColor: theme.borderSubtle }]}>
@@ -205,59 +209,90 @@ export default function ProfileScreen({ go, onReplayOnboarding }) {
             </View>
           </View>
 
-          {/* Theme Choice Segmented Control */}
+          {/* Theme Choice Segmented Control with authentic preview surfaces in both modes */}
           <View style={styles.themeToggleRow}>
+            {/* Light Appearance Option: Always crisp white surface with dark readable text */}
             <TouchableOpacity
               style={[
                 styles.themeOptionBtn,
+                { backgroundColor: '#FFFFFF' },
                 !isDark
-                  ? [styles.themeActiveBtn, { borderColor: '#121715', backgroundColor: '#FFFFFF' }]
-                  : { borderColor: theme.border, backgroundColor: theme.surfaceSoft },
+                  ? [styles.themeActiveBtn, { borderColor: '#121715', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 4, elevation: 3 }]
+                  : { borderColor: '#CBD5E1' },
               ]}
               onPress={() => setThemeMode('light')}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Switch to Light Theme"
             >
-              <View style={[styles.themeDot, { backgroundColor: '#F1EEE5', borderColor: '#121715' }]} />
-              <Text style={[styles.themeOptionText, { color: '#121715' }]}>LIGHT</Text>
+              <Ionicons name="sunny-sharp" size={16} color="#F59E0B" />
+              <Text style={[styles.themeOptionText, { color: '#121715', fontWeight: '900' }]}>LIGHT</Text>
+              {!isDark && (
+                <Ionicons name="checkmark-circle" size={16} color="#121715" style={{ marginLeft: 2 }} />
+              )}
             </TouchableOpacity>
 
+            {/* Dark Appearance Option: Always deep dark surface with white readable text */}
             <TouchableOpacity
               style={[
                 styles.themeOptionBtn,
+                { backgroundColor: '#121715' },
                 isDark
-                  ? [styles.themeActiveBtn, { borderColor: '#D9F15D', backgroundColor: '#202622' }]
-                  : { borderColor: theme.border, backgroundColor: theme.surfaceSoft },
+                  ? [styles.themeActiveBtn, { borderColor: '#D9F15D', shadowColor: '#D9F15D', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 4, elevation: 3 }]
+                  : { borderColor: '#334155' },
               ]}
               onPress={() => setThemeMode('dark')}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Switch to Dark Theme"
             >
-              <View style={[styles.themeDot, { backgroundColor: '#1A1D1B', borderColor: '#D9F15D' }]} />
-              <Text style={[styles.themeOptionText, { color: '#D9F15D' }]}>DARK</Text>
+              <Ionicons name="moon-sharp" size={15} color="#D9F15D" />
+              <Text style={[styles.themeOptionText, { color: '#FFFFFF', fontWeight: '900' }]}>DARK</Text>
+              {isDark && (
+                <Ionicons name="checkmark-circle" size={16} color="#D9F15D" style={{ marginLeft: 2 }} />
+              )}
             </TouchableOpacity>
           </View>
         </View>
 
         {/* Settings Links */}
         <View style={styles.linksBlock}>
+          {/* Dedicated Country / Region Setting Row (Styled identically to Payment methods) */}
           <TouchableOpacity
             style={[styles.linkRow, { borderBottomColor: theme.line }]}
-            onPress={() => Alert.alert('Payment Methods', '2 payment cards connected.')}
+            onPress={() => setCountryModalVisible(true)}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Country and currency settings"
           >
-            <Ionicons name="card-outline" size={18} color={isDark ? '#D9F15D' : '#121715'} style={styles.linkIcon} />
-            <Text style={[styles.linkText, { color: isDark ? '#FFFFFF' : '#121715' }]}>Payment methods</Text>
-            <Text style={[styles.linkBadge, { color: isDark ? '#D9F15D' : '#121715' }]}>2 connected</Text>
+            <Text style={styles.regionSettingFlag}>{currentCountryObj.flag}</Text>
+            <View style={styles.regionSettingTextCol}>
+              <Text style={[styles.linkText, { color: isDark ? '#FFFFFF' : '#121715' }]}>Country / Region</Text>
+              <Text style={[styles.regionSettingSubtext, { color: isDark ? '#A1B0AC' : '#64748B' }]}>
+                {currentCountryObj.name} · {accountCurrency} ({currentCountryObj.symbol || getCurrencySymbol(accountCurrency)})
+              </Text>
+            </View>
             <Ionicons name="chevron-forward" size={16} color={isDark ? '#8A9994' : '#121715'} />
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.linkRow, { borderBottomColor: theme.line }]}
-            onPress={() => Alert.alert('Categories', `${items.length} items organized.`)}
+            onPress={() => Alert.alert('Payment Methods', 'Manage your payment cards and accounts.')}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="card-outline" size={18} color={isDark ? '#D9F15D' : '#121715'} style={styles.linkIcon} />
+            <Text style={[styles.linkText, { color: isDark ? '#FFFFFF' : '#121715' }]}>Payment methods</Text>
+            <Ionicons name="chevron-forward" size={16} color={isDark ? '#8A9994' : '#121715'} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.linkRow, { borderBottomColor: theme.line }]}
+            onPress={() => Alert.alert('Vault Status', `${safeItems.length} active items organized.`)}
             activeOpacity={0.7}
           >
             <Ionicons name="pricetags-outline" size={18} color={isDark ? '#D9F15D' : '#121715'} style={styles.linkIcon} />
-            <Text style={[styles.linkText, { color: isDark ? '#FFFFFF' : '#121715' }]}>Categories & labels</Text>
-            <Text style={[styles.linkBadge, { color: isDark ? '#D9F15D' : '#121715' }]}>{items.length} items</Text>
+            <Text style={[styles.linkText, { color: isDark ? '#FFFFFF' : '#121715' }]}>Categories & Vault</Text>
+            <Text style={[styles.linkBadge, { color: isDark ? '#D9F15D' : '#121715' }]}>{safeItems.length} items</Text>
             <Ionicons name="chevron-forward" size={16} color={isDark ? '#8A9994' : '#121715'} />
           </TouchableOpacity>
 
@@ -285,6 +320,89 @@ export default function ProfileScreen({ go, onReplayOnboarding }) {
 
         <View style={{ height: 110 }} />
       </ScrollView>
+
+      {/* Searchable Country / Region Selection Modal */}
+      <Modal
+        visible={countryModalVisible}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setCountryModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setCountryModalVisible(false)} />
+          <View style={[styles.modalContent, { backgroundColor: isDark ? '#1C2421' : '#FFFFFF' }]}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={[styles.modalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                  Country / Region
+                </Text>
+                <Text style={[styles.modalSubtitle, { color: isDark ? '#A1B0AC' : '#64748B' }]}>
+                  Sets default currency for new items
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={[styles.modalCloseBtn, { backgroundColor: isDark ? '#2A3732' : '#F1F5F9' }]}
+                onPress={() => setCountryModalVisible(false)}
+              >
+                <Ionicons name="close" size={20} color={isDark ? '#FFFFFF' : '#0F172A'} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Search Input Box */}
+            <View style={[styles.modalSearchBox, { backgroundColor: isDark ? '#161D1A' : '#F8FAFC', borderColor: isDark ? '#2A3732' : '#E2E8F0' }]}>
+              <Ionicons name="search" size={18} color={isDark ? '#A1B0AC' : '#94A3B8'} />
+              <TextInput
+                style={[styles.modalSearchInput, { color: isDark ? '#FFFFFF' : '#0F172A' }]}
+                placeholder="Search country, currency or code..."
+                placeholderTextColor={isDark ? '#6A7874' : '#94A3B8'}
+                value={countrySearch}
+                onChangeText={setCountrySearch}
+                autoCorrect={false}
+              />
+              {countrySearch.length > 0 && (
+                <Pressable onPress={() => setCountrySearch('')}>
+                  <Ionicons name="close-circle" size={18} color={isDark ? '#A1B0AC' : '#94A3B8'} />
+                </Pressable>
+              )}
+            </View>
+
+            {/* Country List */}
+            <FlatList
+              data={filteredCountries}
+              keyExtractor={(item) => item.code}
+              showsVerticalScrollIndicator={true}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 24 }}
+              renderItem={({ item }) => {
+                const isSelected = accountRegion === item.code;
+                return (
+                  <TouchableOpacity
+                    style={[
+                      styles.countryRow,
+                      isSelected && { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(22, 88, 244, 0.08)' },
+                    ]}
+                    onPress={() => handleSelectCountry(item)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.countryRowFlag}>{item.flag}</Text>
+                    <View style={styles.countryRowTextCol}>
+                      <Text style={[styles.countryRowName, { color: isDark ? '#FFFFFF' : '#0F172A' }, isSelected && { color: isDark ? '#D9F15D' : '#1658F4', fontWeight: '800' }]}>
+                        {item.name}
+                      </Text>
+                      <Text style={[styles.countryRowMeta, { color: isDark ? '#A1B0AC' : '#64748B' }]}>
+                        {item.currencyName} · {item.currency} · {item.symbol}
+                      </Text>
+                    </View>
+                    {isSelected && (
+                      <Ionicons name="checkmark-circle" size={20} color={isDark ? '#D9F15D' : '#1658F4'} />
+                    )}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -322,41 +440,39 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '600',
+    opacity: 0.7,
     marginTop: 4,
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 4,
+    paddingTop: 12,
   },
   heroCard: {
-    borderRadius: 22,
+    borderRadius: 24,
     borderWidth: 2,
-    padding: 20,
-    marginVertical: 10,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 14,
-    elevation: 5,
+    padding: 18,
+    marginBottom: 16,
   },
   identityRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    marginBottom: 16,
   },
   avatarCircle: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    borderWidth: 2.5,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 14,
   },
   avatarText: {
-    color: '#121715',
     fontSize: 18,
     fontWeight: '900',
+    color: '#121715',
+    letterSpacing: -0.5,
   },
   identityInfo: {
     flex: 1,
@@ -364,175 +480,84 @@ const styles = StyleSheet.create({
   tierChip: {
     alignSelf: 'flex-start',
     backgroundColor: 'rgba(217, 241, 93, 0.15)',
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 4,
+    marginBottom: 3,
   },
   tierTag: {
-    color: '#D9F15D',
     fontSize: 9,
     fontWeight: '900',
-    letterSpacing: 1,
+    color: '#D9F15D',
+    letterSpacing: 0.8,
   },
   userName: {
-    color: '#FFFFFF',
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: '900',
-    letterSpacing: -0.3,
-    marginTop: 2,
+    color: '#FFFFFF',
+    letterSpacing: -0.4,
+  },
+  userEmail: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#A1B0AC',
+    marginTop: 1,
   },
   memberSince: {
-    color: 'rgba(255, 255, 255, 0.65)',
     fontSize: 11,
-    marginTop: 1,
-    fontWeight: '500',
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.6)',
+    marginTop: 2,
   },
   settingsButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   scoreRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.15)',
-    marginTop: 18,
-    paddingTop: 16,
-    gap: 12,
+    borderTopColor: 'rgba(255, 255, 255, 0.12)',
   },
   scoreNumberCol: {
-    width: 70,
+    marginRight: 14,
   },
   scoreBig: {
-    color: '#FFFFFF',
-    fontSize: 26,
+    fontSize: 32,
     fontWeight: '900',
-    letterSpacing: -0.5,
+    color: '#FFFFFF',
+    letterSpacing: -0.8,
   },
   scoreDenominator: {
-    fontSize: 12,
+    fontSize: 14,
+    fontWeight: '700',
     color: 'rgba(255, 255, 255, 0.5)',
-    fontWeight: '600',
   },
   scoreTextCol: {
     flex: 1,
+    marginRight: 10,
   },
   scoreHeadline: {
-    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
+    color: '#FFFFFF',
+    marginBottom: 2,
   },
   scoreSubtext: {
-    color: 'rgba(255, 255, 255, 0.6)',
     fontSize: 11,
-    marginTop: 2,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.65)',
   },
   cardBlock: {
     borderRadius: 20,
     borderWidth: 2,
     padding: 16,
-    marginVertical: 8,
-  },
-  blockHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginBottom: 12,
-  },
-  blockEyebrow: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 2,
-  },
-  blockTitle: {
-    fontSize: 18,
-    fontWeight: '900',
-    letterSpacing: -0.3,
-  },
-  blockLink: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  familyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-  },
-  avatarStack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  stackAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 2,
-    borderColor: '#121715',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stackAvatarText: {
-    color: '#121715',
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  stackPlus: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 2,
-    borderColor: '#121715',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  familyInfo: {
-    alignItems: 'flex-end',
-  },
-  familyCount: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  familySubtext: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  tilesRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginVertical: 4,
-  },
-  tileCard: {
-    flex: 1,
-    borderRadius: 18,
-    borderWidth: 2,
-    padding: 14,
-    minHeight: 100,
-    justifyContent: 'space-between',
-    position: 'relative',
-  },
-  tileIcon: {
-    marginBottom: 8,
-  },
-  tileTitle: {
-    fontSize: 15,
-    fontWeight: '900',
-    marginBottom: 2,
-  },
-  tileSubtext: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  tileChevron: {
-    position: 'absolute',
-    top: 14,
-    right: 14,
+    marginVertical: 10,
   },
   appearanceHead: {
     flexDirection: 'row',
@@ -557,6 +582,7 @@ const styles = StyleSheet.create({
   appearanceSubtext: {
     fontSize: 11,
     fontWeight: '800',
+    marginTop: 2,
   },
   themeToggleRow: {
     flexDirection: 'row',
@@ -565,13 +591,14 @@ const styles = StyleSheet.create({
   },
   themeOptionBtn: {
     flex: 1,
-    height: 42,
-    borderRadius: 8,
+    height: 44,
+    borderRadius: 10,
     borderWidth: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
+    paddingHorizontal: 8,
   },
   themeActiveBtn: {
     borderWidth: 2.5,
@@ -588,12 +615,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   linksBlock: {
-    marginTop: 8,
+    marginTop: 10,
   },
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 54,
+    paddingVertical: 14,
     borderBottomWidth: 1,
   },
   linkIcon: {
@@ -602,11 +629,108 @@ const styles = StyleSheet.create({
   linkText: {
     flex: 1,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   linkBadge: {
-    fontSize: 12,
+    fontSize: 11,
+    fontWeight: '900',
     marginRight: 8,
+  },
+  regionSettingFlag: {
+    fontSize: 20,
+    marginRight: 12,
+  },
+  regionSettingTextCol: {
+    flex: 1,
+  },
+  regionSettingSubtext: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+  },
+  modalContent: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '80%',
+    paddingTop: 16,
+    paddingHorizontal: 20,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 24,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.15,
+        shadowRadius: 16,
+      },
+      android: {
+        elevation: 20,
+      },
+    }),
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  modalCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    height: 44,
+    marginBottom: 12,
+  },
+  modalSearchInput: {
+    flex: 1,
+    marginLeft: 8,
+    fontSize: 14,
+    paddingVertical: 0,
+  },
+  countryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
+  countryRowFlag: {
+    fontSize: 24,
+    marginRight: 12,
+  },
+  countryRowTextCol: {
+    flex: 1,
+  },
+  countryRowName: {
+    fontSize: 15,
     fontWeight: '600',
+  },
+  countryRowMeta: {
+    fontSize: 12,
+    marginTop: 2,
   },
 });

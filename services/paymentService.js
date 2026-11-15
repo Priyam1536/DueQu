@@ -350,3 +350,38 @@ export async function getTotalRefunded(db, itemId, userId) {
     return row?.total_refunded || 0;
   });
 }
+
+/**
+ * Returns all payments and refunds for a specific user, optionally filtered by date range.
+ * Includes joined life item details (title, type, category).
+ */
+export async function getUserPayments(db, userId, { limit = 200, offset = 0, startDate = null, endDate = null } = {}) {
+  if (!userId) return [];
+  return await withConnection(async () => {
+    let query = `
+      SELECT p.*,
+             COALESCE(i.title, 'Historical Item') AS item_title,
+             COALESCE(i.type, 'bill') AS item_type,
+             COALESCE(i.category, 'bill') AS item_category
+      FROM payments p
+      LEFT JOIN life_items i ON p.item_id = i.id
+      WHERE p.user_id = ? AND p.is_deleted = 0
+    `;
+    const params = [userId];
+
+    if (startDate) {
+      query += ` AND COALESCE(p.paid_at, p.created_at) >= ?`;
+      params.push(startDate);
+    }
+    if (endDate) {
+      query += ` AND COALESCE(p.paid_at, p.created_at) <= ?`;
+      params.push(endDate);
+    }
+
+    query += ` ORDER BY COALESCE(p.paid_at, p.created_at) DESC LIMIT ? OFFSET ?;`;
+    params.push(limit, offset);
+
+    return await db.getAllAsync(query, params);
+  });
+}
+

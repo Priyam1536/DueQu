@@ -21,70 +21,58 @@ export async function signUpWithEmail({
   name,
   email,
   password,
+  country = 'India',
+  countryCode = 'IN',
+  currency = 'INR',
 }) {
-
-  const cleanName =
-    name?.trim();
-
-  const cleanEmail =
-    email
-      ?.trim()
-      .toLowerCase();
-
+  const cleanName = name?.trim();
+  const cleanEmail = email?.trim().toLowerCase();
 
   if (!cleanName) {
-    throw new Error(
-      "Please enter your name."
-    );
+    throw new Error('Please enter your name.');
   }
-
 
   if (!cleanEmail) {
-    throw new Error(
-      "Please enter your email."
-    );
+    throw new Error('Please enter your email.');
   }
-
 
   if (!password) {
-    throw new Error(
-      "Please enter a password."
-    );
+    throw new Error('Please enter a password.');
   }
 
+  const redirectTo = 'lifeos://auth/callback';
 
-  const redirectTo =
-    "lifeos://auth/callback";
-
-
-  const {
-    data,
-    error,
-  } =
-    await supabase.auth.signUp({
-
-      email: cleanEmail,
-
-      password,
-
-      options: {
-
-        data: {
-          name: cleanName,
-        },
-
-        emailRedirectTo:
-          redirectTo,
+  const { data, error } = await supabase.auth.signUp({
+    email: cleanEmail,
+    password,
+    options: {
+      data: {
+        name: cleanName,
+        full_name: cleanName,
+        country: country || 'India',
+        country_code: countryCode || 'IN',
+        default_currency: currency || 'INR',
+        currency: currency || 'INR',
+        created_at: new Date().toISOString(),
       },
-
-    });
-
+      emailRedirectTo: redirectTo,
+    },
+  });
 
   if (error) {
     throw error;
   }
 
+  return data;
+}
 
+export async function updateUserProfile(updates = {}) {
+  const { data, error } = await supabase.auth.updateUser({
+    data: updates,
+  });
+  if (error) {
+    throw error;
+  }
   return data;
 }
 
@@ -250,6 +238,66 @@ export async function signInWithGoogle() {
     throw sessionError;
   }
 
+
+  return sessionData;
+}
+
+
+/* =====================================================
+   APPLE
+===================================================== */
+
+export async function signInWithApple() {
+  const redirectTo = makeRedirectUri({
+    scheme: "lifeos",
+    path: "auth/callback",
+  });
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "apple",
+    options: {
+      redirectTo,
+      skipBrowserRedirect: true,
+    },
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  if (!data?.url) {
+    throw new Error("Supabase did not return an Apple login URL.");
+  }
+
+  const result = await WebBrowser.openAuthSessionAsync(
+    data.url,
+    redirectTo
+  );
+
+  if (result.type !== "success") {
+    if (result.type === "cancel") {
+      return null;
+    }
+    throw new Error("Apple sign in was cancelled.");
+  }
+
+  const callbackUrl = result.url;
+  const parsed = new URL(callbackUrl);
+  const code = parsed.searchParams.get("code");
+
+  if (!code) {
+    const errorDescription = parsed.searchParams.get("error_description");
+    throw new Error(
+      errorDescription || "Apple authentication did not return an authorization code."
+    );
+  }
+
+  const { data: sessionData, error: sessionError } =
+    await supabase.auth.exchangeCodeForSession(code);
+
+  if (sessionError) {
+    throw sessionError;
+  }
 
   return sessionData;
 }

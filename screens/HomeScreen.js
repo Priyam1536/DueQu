@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,11 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  Image,
+  Animated,
+  Easing,
+  RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,21 +20,82 @@ import { useAuth } from '../context/AuthContext';
 import AppHeader from '../components/AppHeader';
 import ItemDetailModal from './ItemDetailModal';
 
+const LIFO_MASCOT = require('../assets/lifo-dashboard.png');
+
 export default function HomeScreen({ go, onAdd }) {
   const { theme, isDark } = useTheme();
-  const { user } = useAuth() || {};
+  const { user, userProfile } = useAuth() || {};
   const {
-    upNextItem,
-    monthlyCommitmentsTotal,
-    markPaid,
     items,
+    loading,
+    error,
+    refreshItems,
+    upNextItem,
+    monthlyCommitmentsFormatted,
+    monthlyCommitmentsFormattedCompact,
+    upcoming30DaysFormatted,
+    upcoming30DaysFormattedCompact,
+    upcoming30DaysCount,
+    thisWeekItems,
+    markPaid,
   } = useItems();
 
   const [selectedItem, setSelectedItem] = useState(null);
   const [detailVisible, setDetailVisible] = useState(false);
   const [paidToast, setPaidToast] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const userName = user?.user_metadata?.full_name?.split(' ')[0] || 'Maya';
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshItems();
+    } catch (e) {
+      console.warn('[HomeScreen] refresh error:', e);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  // Dynamic This Week title
+  const thisWeekTitle = useMemo(() => {
+    const count = thisWeekItems?.length || 0;
+    if (count === 0) return 'Nothing scheduled';
+    if (count === 1) return 'One thing needs you';
+    if (count === 2) return 'Two things need you';
+    if (count === 3) return 'Three things need you';
+    return `${count} things need you`;
+  }, [thisWeekItems?.length]);
+
+  // Gentle idle floating animation for LIFO mascot companion
+  const floatAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const floatLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: -4,
+          duration: 2200,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 2200,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    floatLoop.start();
+    return () => floatLoop.stop();
+  }, [floatAnim]);
+
+  const firstName =
+    userProfile?.firstName ||
+    user?.user_metadata?.full_name?.trim()?.split(' ')[0] ||
+    user?.user_metadata?.name?.trim()?.split(' ')[0] ||
+    user?.email?.split('@')[0] ||
+    'there';
 
   // Dynamic time-based greeting
   const greetingText = useMemo(() => {
@@ -51,18 +117,27 @@ export default function HomeScreen({ go, onAdd }) {
 
   const handleMarkPaid = async () => {
     try {
-      if (upNextItem?.id) {
-        await markPaid(upNextItem.id, 1799);
+      if (upNextItem?.occurrenceId) {
+        await markPaid(
+          upNextItem.occurrenceId,
+          upNextItem.nominalAmountMinor,
+          upNextItem.itemId,
+          upNextItem.currency
+        );
+        setPaidToast(true);
+        setTimeout(() => setPaidToast(false), 2000);
       }
-      setPaidToast(true);
-      setTimeout(() => setPaidToast(false), 2000);
-    } catch {
-      Alert.alert('Notice', 'Payment marked successfully');
+    } catch (err) {
+      Alert.alert('Notice', err.message || 'Payment could not be recorded');
     }
   };
 
   const handleOpenDetail = (item) => {
-    setSelectedItem(item || upNextItem);
+    if (!item) return;
+    const resolved = item.item
+      ? { ...item.item, amountFormatted: item.amountFormatted || item.item.amountFormatted, dueText: item.dueText }
+      : item;
+    setSelectedItem(resolved);
     setDetailVisible(true);
   };
 
@@ -77,6 +152,14 @@ export default function HomeScreen({ go, onAdd }) {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={isDark ? '#D9F15D' : '#121715'}
+            colors={['#1658F4', '#D9F15D']}
+          />
+        }
       >
         {/* 2. Personalised Greeting with ORBIT Mascot */}
         <View style={styles.greetingRow}>
@@ -101,28 +184,27 @@ export default function HomeScreen({ go, onAdd }) {
                 {greetingText},{'\n'}
               </Text>
               <Text style={styles.greetingName}>
-                {userName}.
+                {firstName}.
               </Text>
             </Text>
           </View>
 
-          {/* Circular companion avatar beside greeting */}
-          <TouchableOpacity
+          {/* LIFO Mascot — Friendly Dashboard Companion (Non-interactive) */}
+          <Animated.View
             style={[
-              styles.orbitMascot,
-              {
-                backgroundColor: '#D9F15D',
-                borderColor: isDark ? '#D9F15D' : '#121715',
-              },
+              styles.lifoContainer,
+              { transform: [{ translateY: floatAnim }] },
             ]}
-            onPress={() => go && go('space')}
-            activeOpacity={0.8}
-            accessibilityLabel="Orbit Companion"
+            pointerEvents="none"
+            accessibilityRole="image"
+            accessibilityLabel="LIFO Mascot"
           >
-            <View style={styles.mascotAura} />
-            <Text style={styles.mascotInitialsText}>MP</Text>
-            <View style={styles.mascotActiveDot} />
-          </TouchableOpacity>
+            <Image
+              source={LIFO_MASCOT}
+              style={styles.lifoMascotImage}
+              resizeMode="contain"
+            />
+          </Animated.View>
         </View>
 
         {/* 3. Up Next — Prominent Actionable Card */}
@@ -140,7 +222,7 @@ export default function HomeScreen({ go, onAdd }) {
                 <Text style={styles.upNextTagText}>UP NEXT</Text>
               </View>
               <View style={styles.dueBadge}>
-                <Text style={styles.dueText}>Due tomorrow</Text>
+                <Text style={styles.dueText}>{upNextItem.dueText || 'Due soon'}</Text>
               </View>
             </View>
 
@@ -148,19 +230,19 @@ export default function HomeScreen({ go, onAdd }) {
             <View style={styles.upNextMain}>
               <View style={styles.serviceLogo}>
                 <Text style={styles.serviceLogoText}>
-                  {(upNextItem.title || 'S')[0]}
+                  {(upNextItem.title || 'U')[0].toUpperCase()}
                 </Text>
               </View>
               <View style={styles.serviceInfo}>
-                <Text style={styles.serviceTitle}>
-                  {upNextItem.title || 'Spotify Family'}
+                <Text style={styles.serviceTitle} numberOfLines={1}>
+                  {upNextItem.title}
                 </Text>
-                <Text style={styles.serviceSubtitle}>
-                  {upNextItem.subtitle || 'Monthly subscription'}
+                <Text style={styles.serviceSubtitle} numberOfLines={1}>
+                  {upNextItem.subtitle}
                 </Text>
               </View>
-              <Text style={styles.servicePrice}>
-                {upNextItem.amountFormatted || '$17.99'}
+              <Text style={styles.servicePrice} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                {upNextItem.amountFormatted}
               </Text>
             </View>
 
@@ -195,9 +277,13 @@ export default function HomeScreen({ go, onAdd }) {
               <Ionicons name="checkmark-done" size={26} color="#10B981" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>All clear right now</Text>
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                {items.length === 0 ? 'No upcoming obligations' : 'All clear right now'}
+              </Text>
               <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
-                No upcoming dues in the next 48 hours.
+                {items.length === 0
+                  ? 'Add your subscriptions, bills, or renewals to track them.'
+                  : 'No upcoming dues in the next 48 hours.'}
               </Text>
             </View>
             <TouchableOpacity
@@ -264,13 +350,20 @@ export default function HomeScreen({ go, onAdd }) {
                   <Ionicons name="bar-chart-outline" size={13} color={isDark ? '#D9F15D' : '#121715'} />
                 </View>
               </View>
-              <Text style={[styles.compactCardAmount, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                ${monthlyCommitmentsTotal.toFixed(2)}
+              <Text
+                style={[styles.compactCardAmount, { color: isDark ? '#FFFFFF' : '#121715' }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                {monthlyCommitmentsFormattedCompact || monthlyCommitmentsFormatted}
               </Text>
               <View style={styles.compactStatusRow}>
                 <View style={[styles.statusChip, { backgroundColor: 'rgba(16, 185, 129, 0.14)' }]}>
                   <Ionicons name="checkmark-circle" size={12} color="#10B981" />
-                  <Text style={styles.statusChipText}>All in order</Text>
+                  <Text style={styles.statusChipText}>
+                    {items.length > 0 ? `${items.length} active` : 'No commitments'}
+                  </Text>
                 </View>
               </View>
             </TouchableOpacity>
@@ -299,13 +392,18 @@ export default function HomeScreen({ go, onAdd }) {
                   <Ionicons name="calendar-outline" size={13} color={isDark ? '#D9F15D' : '#121715'} />
                 </View>
               </View>
-              <Text style={[styles.compactCardAmount, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                $246.39
+              <Text
+                style={[styles.compactCardAmount, { color: isDark ? '#FFFFFF' : '#121715' }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                {upcoming30DaysFormattedCompact || upcoming30DaysFormatted}
               </Text>
               <View style={styles.compactStatusRow}>
                 <View style={[styles.statusChip, { backgroundColor: 'rgba(217, 241, 93, 0.18)' }]}>
                   <Text style={[styles.statusChipText, { color: isDark ? '#D9F15D' : '#0E5C48' }]}>
-                    Next 30 days
+                    {upcoming30DaysCount === 0 ? 'No dues in 30d' : `${upcoming30DaysCount} due in 30 days`}
                   </Text>
                 </View>
               </View>
@@ -321,7 +419,7 @@ export default function HomeScreen({ go, onAdd }) {
                 THIS WEEK
               </Text>
               <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                Three things need you
+                {thisWeekTitle}
               </Text>
             </View>
             <TouchableOpacity
@@ -341,70 +439,67 @@ export default function HomeScreen({ go, onAdd }) {
             </TouchableOpacity>
           </View>
 
-          <View style={styles.timelineList}>
-            {/* 26 THU - Electricity bill */}
-            <TouchableOpacity
-              style={[styles.timelineRow, { borderBottomColor: theme.line }]}
-              onPress={() => handleOpenDetail({ title: 'Electricity bill', subtitle: 'Auto-pay · $86.40', type: 'bill' })}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.dateBadgeBox, { backgroundColor: isDark ? '#1C2622' : '#FFFFFF', borderColor: isDark ? '#2E3D36' : '#121715' }]}>
-                <Text style={[styles.timelineDate, { color: theme.text }]}>26</Text>
-                <Text style={[styles.timelineDay, { color: theme.textMuted }]}>THU</Text>
-              </View>
-              <View style={styles.timelineInfoCol}>
-                <Text style={[styles.timelineTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                  Electricity bill
-                </Text>
-                <Text style={[styles.timelineMeta, { color: theme.textMuted }]}>
-                  Auto-pay · $86.40
-                </Text>
-              </View>
-              <View style={[styles.dotIndicator, { backgroundColor: '#F59E0B' }]} />
-            </TouchableOpacity>
+          {thisWeekItems.length === 0 ? (
+            <View style={[styles.emptyWeekCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <Ionicons name="calendar-outline" size={20} color={theme.textMuted} />
+              <Text style={[styles.emptyWeekText, { color: theme.textMuted }]}>
+                No deadlines this week. You're all caught up!
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.timelineList}>
+              {thisWeekItems.map((item) => {
+                const dotColor =
+                  item.type === 'bill'
+                    ? '#F59E0B'
+                    : item.type === 'insurance'
+                    ? '#10B981'
+                    : item.type === 'subscription'
+                    ? '#1658F4'
+                    : item.type === 'warranty'
+                    ? '#E96140'
+                    : '#64748B';
 
-            {/* 28 SAT - Home insurance */}
-            <TouchableOpacity
-              style={[styles.timelineRow, { borderBottomColor: theme.line }]}
-              onPress={() => handleOpenDetail({ title: 'Home insurance', subtitle: 'Annual renewal · $142', type: 'insurance' })}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.dateBadgeBox, { backgroundColor: isDark ? '#1C2622' : '#FFFFFF', borderColor: isDark ? '#2E3D36' : '#121715' }]}>
-                <Text style={[styles.timelineDate, { color: theme.text }]}>28</Text>
-                <Text style={[styles.timelineDay, { color: theme.textMuted }]}>SAT</Text>
-              </View>
-              <View style={styles.timelineInfoCol}>
-                <Text style={[styles.timelineTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                  Home insurance
-                </Text>
-                <Text style={[styles.timelineMeta, { color: theme.textMuted }]}>
-                  Annual renewal · $142
-                </Text>
-              </View>
-              <View style={[styles.dotIndicator, { backgroundColor: '#10B981' }]} />
-            </TouchableOpacity>
-
-            {/* 30 MON - Passport check */}
-            <TouchableOpacity
-              style={[styles.timelineRow, { borderBottomColor: theme.line }]}
-              onPress={() => handleOpenDetail({ title: 'Passport check', subtitle: 'Review travel document', type: 'document' })}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.dateBadgeBox, { backgroundColor: isDark ? '#1C2622' : '#FFFFFF', borderColor: isDark ? '#2E3D36' : '#121715' }]}>
-                <Text style={[styles.timelineDate, { color: theme.text }]}>30</Text>
-                <Text style={[styles.timelineDay, { color: theme.textMuted }]}>MON</Text>
-              </View>
-              <View style={styles.timelineInfoCol}>
-                <Text style={[styles.timelineTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                  Passport check
-                </Text>
-                <Text style={[styles.timelineMeta, { color: theme.textMuted }]}>
-                  Review travel document
-                </Text>
-              </View>
-              <View style={[styles.dotIndicator, { backgroundColor: '#E96140' }]} />
-            </TouchableOpacity>
-          </View>
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={[styles.timelineRow, { borderBottomColor: theme.line }]}
+                    onPress={() => handleOpenDetail(item.item || item)}
+                    activeOpacity={0.7}
+                  >
+                    <View
+                      style={[
+                        styles.dateBadgeBox,
+                        {
+                          backgroundColor: isDark ? '#1C2622' : '#FFFFFF',
+                          borderColor: isDark ? '#2E3D36' : '#121715',
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.timelineDate, { color: theme.text }]}>
+                        {item.dayNumber}
+                      </Text>
+                      <Text style={[styles.timelineDay, { color: theme.textMuted }]}>
+                        {item.dayOfWeek}
+                      </Text>
+                    </View>
+                    <View style={styles.timelineInfoCol}>
+                      <Text
+                        style={[styles.timelineTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}
+                        numberOfLines={1}
+                      >
+                        {item.title}
+                      </Text>
+                      <Text style={[styles.timelineMeta, { color: theme.textMuted }]} numberOfLines={1}>
+                        {item.meta}
+                      </Text>
+                    </View>
+                    <View style={[styles.dotIndicator, { backgroundColor: dotColor }]} />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
         </View>
 
         {/* Bottom padding for fixed bottom navigation */}
@@ -466,35 +561,15 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: '#D9F15D',
   },
-  orbitMascot: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    borderWidth: 2.5,
+  lifoContainer: {
+    width: 80,
+    height: 80,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
   },
-  mascotAura: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 25,
-    backgroundColor: 'rgba(217, 241, 93, 0.25)',
-  },
-  mascotActiveDot: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#10B981',
-    borderWidth: 1.5,
-    borderColor: '#121715',
+  lifoMascotImage: {
+    width: '100%',
+    height: '100%',
   },
   upNextCard: {
     borderRadius: 22,
@@ -803,5 +878,21 @@ const styles = StyleSheet.create({
     width: 9,
     height: 9,
     borderRadius: 4.5,
+  },
+  emptyWeekCard: {
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    paddingVertical: 20,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 8,
+  },
+  emptyWeekText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

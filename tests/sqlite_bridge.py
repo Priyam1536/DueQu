@@ -4,7 +4,8 @@ import sqlite3
 import sys
 
 def main():
-    conn = sqlite3.connect(':memory:')
+    db_file = sys.argv[1] if len(sys.argv) > 1 else ':memory:'
+    conn = sqlite3.connect(db_file)
     conn.isolation_level = None
     conn.execute('PRAGMA foreign_keys = ON;')
     conn.execute('PRAGMA journal_mode = WAL;')

@@ -248,8 +248,11 @@ export async function generateOccurrences(
     switch (item.type) {
       case 'subscription':
         details = await db.getFirstAsync(`SELECT price_minor, currency FROM item_subscriptions WHERE item_id = ? AND user_id = ?;`, [item.id, userId]);
+        if (!details) {
+          details = await db.getFirstAsync(`SELECT amount_minor, currency FROM item_bills WHERE item_id = ? AND user_id = ?;`, [item.id, userId]);
+        }
         if (details) {
-          nominalAmountMinor = details.price_minor;
+          nominalAmountMinor = details.price_minor ?? details.amount_minor ?? 0;
           currency = details.currency || 'INR';
         }
         break;
@@ -261,9 +264,14 @@ export async function generateOccurrences(
         }
         break;
       case 'bill':
+      case 'emi':
+      case 'loan':
         details = await db.getFirstAsync(`SELECT amount_minor, currency FROM item_bills WHERE item_id = ? AND user_id = ?;`, [item.id, userId]);
+        if (!details) {
+          details = await db.getFirstAsync(`SELECT price_minor, currency FROM item_subscriptions WHERE item_id = ? AND user_id = ?;`, [item.id, userId]);
+        }
         if (details) {
-          nominalAmountMinor = details.amount_minor;
+          nominalAmountMinor = details.amount_minor ?? details.price_minor ?? 0;
           currency = details.currency || 'INR';
         }
         break;
@@ -274,11 +282,13 @@ export async function generateOccurrences(
           currency = details.premium_currency || 'INR';
         }
         break;
+      default:
+        break;
     }
 
-    // Determine generation window
+    // Determine generation window (allow window to include schedule start_date if earlier than reference)
     const window = getRollingLookaheadWindow(referenceDate, lookaheadDays);
-    const windowStart = schedule.start_date < window.startDate ? window.startDate : schedule.start_date;
+    const windowStart = schedule.start_date < window.startDate ? schedule.start_date : window.startDate;
     const windowEnd = window.endDate;
 
     const plannedOccurrences = generateOccurrencesInRange(

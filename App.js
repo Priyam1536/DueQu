@@ -30,6 +30,14 @@ export default function App() {
   useFonts({
     'Syne-ExtraBold': require('./assets/fonts/Syne-ExtraBold.ttf'),
     'ArchivoBlack-Regular': require('./assets/fonts/ArchivoBlack-Regular.ttf'),
+    'Outfit_400Regular': require('./assets/fonts/Outfit_400Regular.ttf'),
+    'Outfit_500Medium': require('./assets/fonts/Outfit_500Medium.ttf'),
+    'Outfit_600SemiBold': require('./assets/fonts/Outfit_600SemiBold.ttf'),
+    'Outfit_700Bold': require('./assets/fonts/Outfit_700Bold.ttf'),
+    'Outfit-Regular': require('./assets/fonts/Outfit_400Regular.ttf'),
+    'Outfit-Medium': require('./assets/fonts/Outfit_500Medium.ttf'),
+    'Outfit-SemiBold': require('./assets/fonts/Outfit_600SemiBold.ttf'),
+    'Outfit-Bold': require('./assets/fonts/Outfit_700Bold.ttf'),
   });
 
   return (
@@ -91,41 +99,43 @@ function AppContent() {
   /* LOGIN */
   if (screen === 'login') {
     return (
-      <>
-        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={theme.background} translucent={false} />
-        <LoginScreen
-          onSignUp={() => setScreen('signup')}
-          onForgotPassword={() => setScreen('forgot')}
-          onLogin={() => {
-            setMainScreen('home');
-            setScreen('main');
-          }}
-          onGuestLogin={() => {
-            setMainScreen('home');
-            setScreen('main');
-          }}
-        />
-      </>
+      <LoginScreen
+        onBack={() => {
+          setMainScreen('home');
+          setScreen('main');
+        }}
+        onSignUp={() => setScreen('signup')}
+        onForgotPassword={() => setScreen('forgot')}
+        onLogin={() => {
+          setMainScreen('home');
+          setScreen('main');
+        }}
+        onGuestLogin={() => {
+          setMainScreen('home');
+          setScreen('main');
+        }}
+      />
     );
   }
 
   /* SIGN UP */
   if (screen === 'signup') {
     return (
-      <>
-        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={theme.background} translucent={false} />
-        <SignupScreen onLogin={() => setScreen('login')} />
-      </>
+      <SignupScreen
+        onBack={() => setScreen('login')}
+        onLogin={() => setScreen('login')}
+        onSuccess={() => {
+          setMainScreen('home');
+          setScreen('main');
+        }}
+      />
     );
   }
 
   /* FORGOT PASSWORD */
   if (screen === 'forgot') {
     return (
-      <>
-        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={theme.background} translucent={false} />
-        <ForgotPasswordScreen onBack={() => setScreen('login')} />
-      </>
+      <ForgotPasswordScreen onBack={() => setScreen('login')} />
     );
   }
 
@@ -142,7 +152,7 @@ function AppContent() {
         )}
 
         {(mainScreen === 'items' || mainScreen === 'search') && (
-          <ItemsScreen go={setMainScreen} />
+          <ItemsScreen go={setMainScreen} onAdd={() => setAddModalVisible(true)} />
         )}
 
         {(mainScreen === 'calendar' || mainScreen === 'timeline') && (
@@ -157,6 +167,7 @@ function AppContent() {
           <ProfileScreen
             go={setMainScreen}
             onReplayOnboarding={() => setScreen('onboarding')}
+            onSignOut={() => setScreen('login')}
           />
         )}
 
