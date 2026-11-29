@@ -1,326 +1,361 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
   ScrollView,
+  TextInput,
   TouchableOpacity,
   StyleSheet,
-  Modal,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useItems } from '../context/ItemContext';
-import { formatMinorCurrency } from '../utils/currencyRegistry';
-import SearchBar from '../components/SearchBar';
-import FilterPills from '../components/FilterPills';
-import ItemCard from '../components/ItemCard';
+import { formatCompactMinorCurrency } from '../utils/currencyRegistry';
+import { todayCivil, parseCivilDate, daysBetween } from '../utils/scheduleCalculator';
+import ItemAvatar from '../components/ItemAvatar';
 import ItemDetailModal from './ItemDetailModal';
+
+const FILTER_TABS = ['All', 'Subscriptions', 'Bills', 'Insurance', 'Warranties', 'EMI'];
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function ItemsScreen({ go, onAdd }) {
   const { theme, isDark } = useTheme();
   const {
     items = [],
+    occurrences = [],
     dueSoonItems = [],
-    everythingElseItems = [],
-    activeItemsCount = 0,
-    monthlyCommitmentsFormatted = '₹0.00',
     primaryCurrency = 'INR',
     markPaid,
   } = useItems() || {};
 
   const [activeFilter, setActiveFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sheetVisible, setSheetVisible] = useState(false);
-  const [selectedStatus, setSelectedStatus] = useState('Active');
   const [selectedItem, setSelectedItem] = useState(null);
   const [detailVisible, setDetailVisible] = useState(false);
 
   const safeItems = Array.isArray(items) ? items : [];
-  const safeDueSoon = Array.isArray(dueSoonItems) ? dueSoonItems : [];
-  const safeEverythingElse = Array.isArray(everythingElseItems) ? everythingElseItems : [];
+  const todayStr = todayCivil();
 
-  // Filter items
-  const allList = safeItems.length > 0
-    ? safeItems.map((it) => {
-        const minor = it.price_minor || it.amount_minor || it.premium_minor
-          || it.details?.price_minor || it.details?.amount_minor || it.details?.premium_amount_minor || 0;
-        const curr = it.currency || it.details?.currency || it.details?.premium_currency || primaryCurrency;
-        return {
-          id: it.id,
-          title: it.title,
-          type: it.type,
-          category: it.category || it.type,
-          dueText: it.dueText || (it.type === 'subscription' ? 'Monthly' : it.type === 'bill' ? 'Due soon' : 'Active'),
-          amountFormatted: minor > 0 ? formatMinorCurrency(minor, curr) : '',
-          item: it,
-        };
+  // Map each item with its next open occurrence for accurate due text & attention status
+  const enrichedItems = useMemo(() => {
+    const openOccByItem = {};
+    for (const occ of occurrences) {
+      if (occ.settlement_status === 'paid' || occ.settlement_status === 'overpaid') continue;
+      const existing = openOccByItem[occ.item_id];
+      if (!existing || (occ.due_date && occ.due_date < existing.due_date)) {
+        openOccByItem[occ.item_id] = occ;
+      }
+    }
+
+    const dueSoonIds = new Set((dueSoonItems || []).map((d) => d.id || d.itemId));
+
+    return safeItems.map((it) => {
+      const nextOcc = openOccByItem[it.id];
+      const minor =
+        nextOcc?.outstanding_balance_minor ??
+        nextOcc?.nominal_amount_minor ??
+        it.price_minor ??
+        it.amount_minor ??
+        it.premium_minor ??
+        it.details?.price_minor ??
+        it.details?.amount_minor ??
+        it.details?.premium_amount_minor ??
+        0;
+      const curr = (
+        nextOcc?.currency ||
+        it.currency ||
+        it.details?.currency ||
+        it.details?.premium_currency ||
+        primaryCurrency
+      ).toUpperCase();
+
+      const dueDate = nextOcc?.due_date || it.details?.next_payment_date || it.details?.due_date || null;
+      let dueLabel = 'Active';
+      let isOverdue = false;
+      let needsAttention = dueSoonIds.has(it.id);
+
+      if (dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+        const diff = daysBetween(todayStr, dueDate);
+        if (diff < 0) {
+          const absDays = Math.abs(diff);
+          dueLabel = `Overdue by ${absDays} ${absDays === 1 ? 'day' : 'days'}`;
+          isOverdue = true;
+          needsAttention = true;
+        } else if (diff === 0) {
+          dueLabel = 'Due today';
+          needsAttention = true;
+        } else if (diff === 1) {
+          dueLabel = 'Due tomorrow';
+          needsAttention = true;
+        } else {
+          try {
+            const p = parseCivilDate(dueDate);
+            dueLabel = `Due ${p.day} ${SHORT_MONTHS[p.month - 1]}`;
+          } catch {
+            dueLabel = `Due ${dueDate}`;
+          }
+        }
+      }
+
+      const rawFreq = it.details?.billing_frequency || it.frequency || '';
+      const freqLabel =
+        it.type === 'bill' && (!rawFreq || rawFreq === 'one_time')
+          ? 'Bill'
+          : rawFreq
+            ? rawFreq.charAt(0).toUpperCase() + rawFreq.slice(1).replace('_', ' ')
+            : it.type
+              ? it.type.charAt(0).toUpperCase() + it.type.slice(1)
+              : 'Active';
+
+      return {
+        id: it.id,
+        occurrenceId: nextOcc?.occurrence_id || nextOcc?.id,
+        title: it.title,
+        type: it.type,
+        category: it.category || it.type,
+        dueLabel,
+        isOverdue,
+        needsAttention,
+        freqLabel,
+        amountFormatted: minor > 0 ? formatCompactMinorCurrency(minor, curr) : '—',
+        dueDate: dueDate || '9999-12-31',
+        item: it,
+      };
+    });
+  }, [safeItems, occurrences, dueSoonItems, primaryCurrency, todayStr]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return enrichedItems
+      .filter((entry) => {
+        if (q) {
+          const matchesQ =
+            (entry.title || '').toLowerCase().includes(q) ||
+            (entry.category || '').toLowerCase().includes(q) ||
+            (entry.freqLabel || '').toLowerCase().includes(q);
+          if (!matchesQ) return false;
+        }
+        if (activeFilter === 'All') return true;
+        const t = (entry.type || '').toLowerCase();
+        if (activeFilter === 'Subscriptions') return t === 'subscription';
+        if (activeFilter === 'Bills') return t === 'bill';
+        if (activeFilter === 'Insurance') return t === 'insurance';
+        if (activeFilter === 'Warranties') return t === 'warranty';
+        if (activeFilter === 'EMI') return t === 'emi';
+        return true;
       })
-    : [...safeDueSoon, ...safeEverythingElse];
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  }, [enrichedItems, searchQuery, activeFilter]);
 
-  const filteredList = allList.filter((item) => {
-    const title = item.title || item.name || '';
-    const cat = item.category || item.type || '';
-    const matchesSearch =
-      searchQuery === '' ||
-      title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      cat.toLowerCase().includes(searchQuery.toLowerCase());
+  const attentionList = useMemo(
+    () => filteredItems.filter((i) => i.needsAttention),
+    [filteredItems]
+  );
 
-    if (!matchesSearch) return false;
+  const upcomingList = useMemo(
+    () => filteredItems.filter((i) => !i.needsAttention),
+    [filteredItems]
+  );
 
-    if (activeFilter === 'Subscriptions') {
-      return cat.toLowerCase().includes('subscription') || item.type === 'subscription';
-    }
-    if (activeFilter === 'Bills') {
-      return cat.toLowerCase().includes('bill') || item.type === 'bill';
-    }
-    if (activeFilter === 'Warranties') {
-      return cat.toLowerCase().includes('warranty') || item.type === 'warranty';
-    }
-    return true;
-  });
-
-  const handleOpenDetail = (item) => {
-    const resolved = item.item ? item.item : item;
+  const handleOpenDetail = (entry) => {
+    const resolved = entry.item
+      ? {
+          ...entry.item,
+          occurrenceId: entry.occurrenceId || entry.item.occurrenceId,
+          amountFormatted: entry.amountFormatted,
+          dueText: entry.dueLabel,
+        }
+      : entry;
     setSelectedItem(resolved);
     setDetailVisible(true);
   };
 
-  return (
-    <View style={styles.screen}>
-      {/* Screen Header - Heavy visibility typography & category pill */}
-      <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <Text style={[styles.headerTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-            Items<Text style={{ color: '#1658F4' }}>.</Text>
-          </Text>
-          <View style={[styles.titleBadge, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(22, 88, 244, 0.12)', borderColor: isDark ? '#D9F15D' : '#1658F4' }]}>
-            <Text style={[styles.titleBadgeText, { color: isDark ? '#D9F15D' : '#1658F4' }]}>VAULT</Text>
-          </View>
-        </View>
-        <Text style={[styles.headerSubtitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-          {safeItems.length} active commitments & coverage
+  const renderItemRow = (entry, idx, isAttention = false) => (
+    <TouchableOpacity
+      key={entry.id || idx}
+      style={[
+        styles.itemRow,
+        idx > 0 && { borderTopWidth: 1, borderTopColor: theme.divider },
+      ]}
+      onPress={() => handleOpenDetail(entry)}
+      activeOpacity={0.75}
+    >
+      <ItemAvatar
+        title={entry.title}
+        type={entry.type}
+        logoUrl={entry.item?.brand_logo_url}
+        domain={entry.item?.brand_domain}
+        size={40}
+        borderRadius={11}
+      />
+      <View style={styles.itemInfo}>
+        <Text style={[styles.itemTitle, { color: theme.text }]} numberOfLines={1}>
+          {entry.title}
+        </Text>
+        <Text
+          style={[
+            styles.itemSubtitle,
+            { color: entry.isOverdue || isAttention ? '#FF6B2C' : theme.textMuted },
+          ]}
+          numberOfLines={1}
+        >
+          {entry.dueLabel}
         </Text>
       </View>
 
+      <View style={styles.itemRight}>
+        <Text style={[styles.itemAmount, { color: theme.text }]}>
+          {entry.amountFormatted}
+        </Text>
+        <Text
+          style={[
+            styles.itemFreq,
+            { color: entry.isOverdue || isAttention ? '#FF6B2C' : theme.textMuted },
+          ]}
+        >
+          {entry.freqLabel}
+        </Text>
+      </View>
+    </TouchableOpacity>
+  );
+
+  return (
+    <View style={styles.screen}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* Search Bar */}
-        <SearchBar
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="Search subscriptions, bills, documents…"
-        />
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>Items</Text>
+          <Text style={[styles.headerSubtitle, { color: theme.textMuted }]}>
+            {safeItems.length} active {safeItems.length === 1 ? 'commitment' : 'commitments'}
+          </Text>
+        </View>
 
-        {/* Filter Pills */}
-        <FilterPills
-          activeFilter={activeFilter}
-          onSelectFilter={setActiveFilter}
-          onOpenFilterModal={() => setSheetVisible(true)}
-        />
-
-        {/* Items Summary Card - Brutalist Gradient */}
-        <LinearGradient
-          colors={['#1F343B', '#131F23']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.summaryCard, { borderColor: isDark ? '#2E4952' : '#121715' }]}
+        {/* Search Input Pill */}
+        <View
+          style={[
+            styles.searchPill,
+            {
+              backgroundColor: isDark ? '#1B1C20' : '#FFFFFF',
+              borderColor: theme.border,
+            },
+          ]}
         >
-          <View>
-            <Text style={styles.summaryCount}>
-              {activeItemsCount} ACTIVE ITEMS
-            </Text>
-            <Text style={styles.summaryTotal}>
-              {monthlyCommitmentsFormatted}{' '}
-              <Text style={styles.summaryPerMonth}>/ mo</Text>
-            </Text>
-          </View>
-          <View style={styles.statusBadge}>
-            <Ionicons name="checkmark-sharp" size={14} color="#D9F15D" />
-            <Text style={styles.statusBadgeText}>ALL IN ORDER</Text>
-          </View>
-        </LinearGradient>
+          <Ionicons name="search" size={18} color={theme.textMuted} style={styles.searchIcon} />
+          <TextInput
+            style={[styles.searchInput, { color: theme.text }]}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search items"
+            placeholderTextColor={theme.textMuted}
+            returnKeyType="search"
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={18} color={theme.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
 
-        {/* Dynamic Items Listing */}
+        {/* Underline Filter Tabs */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabsRow}
+          style={styles.tabsScroll}
+        >
+          {FILTER_TABS.map((tab) => {
+            const isActive = activeFilter === tab;
+            return (
+              <TouchableOpacity
+                key={tab}
+                style={styles.tabBtn}
+                onPress={() => setActiveFilter(tab)}
+                activeOpacity={0.75}
+              >
+                <Text
+                  style={[
+                    styles.tabText,
+                    {
+                      color: isActive ? theme.text : theme.textMuted,
+                      fontWeight: isActive ? '600' : '500',
+                    },
+                  ]}
+                >
+                  {tab}
+                </Text>
+                {isActive && <View style={styles.tabUnderline} />}
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        {/* Empty Vault State */}
         {safeItems.length === 0 ? (
-          /* Empty State */
-          <View style={[styles.emptyVaultCard, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
-            <View style={styles.emptyIconWrap}>
-              <Ionicons name="folder-open-outline" size={32} color="#1658F4" />
-            </View>
-            <Text style={[styles.emptyVaultTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-              Your Vault is empty
-            </Text>
-            <Text style={[styles.emptyVaultSubtitle, { color: theme.textMuted }]}>
-              Add subscriptions, bills, insurance policies, or warranties to organize them in one place.
+          <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Ionicons name="layers-outline" size={32} color="#FF6B2C" />
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>No items yet</Text>
+            <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
+              Add subscriptions, bills, insurance policies, or warranties to track them in DueQu.
             </Text>
             <TouchableOpacity
               style={styles.emptyAddBtn}
-              onPress={() => onAdd ? onAdd() : (go && go('home'))}
-              activeOpacity={0.8}
+              onPress={() => (onAdd ? onAdd() : go && go('home'))}
+              activeOpacity={0.85}
             >
-              <Ionicons name="add" size={18} color="#121715" />
-              <Text style={styles.emptyAddBtnText}>Add your first item</Text>
+              <Text style={styles.emptyAddBtnText}>Add first item</Text>
             </TouchableOpacity>
           </View>
-        ) : activeFilter !== 'All' || searchQuery !== '' ? (
-          <View style={styles.groupSection}>
-            <View style={styles.groupHeader}>
-              <Text style={[styles.groupTitle, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                {activeFilter.toUpperCase()}
-              </Text>
-              <View style={[styles.countChip, { backgroundColor: theme.surfaceSoft, borderColor: theme.borderSubtle }]}>
-                <Text style={[styles.groupBadge, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                  {filteredList.length}
-                </Text>
-              </View>
-            </View>
-            {filteredList.length === 0 ? (
-              <View style={[styles.emptyFilterCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <Text style={[styles.emptyFilterText, { color: theme.textMuted }]}>
-                  No items match "{searchQuery || activeFilter}"
-                </Text>
-              </View>
-            ) : (
-              filteredList.map((item, idx) => (
-                <ItemCard
-                  key={item.id || idx}
-                  item={item}
-                  onPress={() => handleOpenDetail(item)}
-                />
-              ))
-            )}
+        ) : filteredItems.length === 0 ? (
+          <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
+              No items match "{searchQuery || activeFilter}"
+            </Text>
           </View>
         ) : (
           <>
-            {/* Due soon Group */}
-            {safeDueSoon.length > 0 && (
-              <View style={styles.groupSection}>
-                <View style={styles.groupHeader}>
-                  <Text style={[styles.groupTitle, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                    DUE SOON
+            {/* Needs Attention Section */}
+            {attentionList.length > 0 && (
+              <View style={styles.sectionBlock}>
+                <View style={styles.sectionHeader}>
+                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                    Needs attention
                   </Text>
-                  <View style={[styles.countChip, { backgroundColor: theme.surfaceSoft, borderColor: theme.borderSubtle }]}>
-                    <Text style={[styles.groupBadge, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                      {safeDueSoon.length}
-                    </Text>
-                  </View>
+                  <Text style={[styles.sectionCount, { color: theme.textMuted }]}>
+                    {attentionList.length}
+                  </Text>
                 </View>
-                {safeDueSoon.map((item, idx) => (
-                  <ItemCard
-                    key={item.id || idx}
-                    item={item}
-                    onPress={() => handleOpenDetail(item)}
-                  />
-                ))}
+                <View style={[styles.groupedCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                  {attentionList.map((entry, idx) => renderItemRow(entry, idx, true))}
+                </View>
               </View>
             )}
 
-            {/* Everything else Group */}
-            {safeEverythingElse.length > 0 && (
-              <View style={styles.groupSection}>
-                <View style={styles.groupHeader}>
-                  <Text style={[styles.groupTitle, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                    EVERYTHING ELSE
+            {/* Upcoming Section */}
+            {upcomingList.length > 0 && (
+              <View style={styles.sectionBlock}>
+                <View style={styles.sectionHeader}>
+                  <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                    Upcoming
                   </Text>
-                  <View style={[styles.countChip, { backgroundColor: theme.surfaceSoft, borderColor: theme.borderSubtle }]}>
-                    <Text style={[styles.groupBadge, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                      {safeEverythingElse.length}
-                    </Text>
-                  </View>
+                  <Text style={[styles.sectionCount, { color: theme.textMuted }]}>
+                    {upcomingList.length}
+                  </Text>
                 </View>
-                {safeEverythingElse.map((item, idx) => (
-                  <ItemCard
-                    key={item.id || idx}
-                    item={item}
-                    onPress={() => handleOpenDetail(item)}
-                  />
-                ))}
+                <View style={[styles.groupedCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                  {upcomingList.map((entry, idx) => renderItemRow(entry, idx, false))}
+                </View>
               </View>
             )}
           </>
         )}
 
-        <View style={{ height: 110 }} />
+        <View style={{ height: 112 }} />
       </ScrollView>
 
-      {/* Filter Bottom Sheet */}
-      <Modal
-        visible={sheetVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSheetVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.sheetOverlay}
-          activeOpacity={1}
-          onPress={() => setSheetVisible(false)}
-        >
-          <View
-            style={[styles.sheetContent, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={[styles.sheetHandle, { backgroundColor: theme.line }]} />
-
-            <View style={styles.sheetHeader}>
-              <Text style={[styles.sheetTitle, { color: theme.text }]}>
-                Filter Vault
-              </Text>
-              <TouchableOpacity onPress={() => setSheetVisible(false)}>
-                <Ionicons name="close" size={20} color={theme.textMuted} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={[styles.sheetSectionLabel, { color: theme.textMuted }]}>
-              STATUS
-            </Text>
-            <View style={styles.statusFilterRow}>
-              {['Active', 'Paused', 'Archived'].map((status) => {
-                const isSelected = selectedStatus === status;
-                return (
-                  <TouchableOpacity
-                    key={status}
-                    style={[
-                      styles.statusPill,
-                      isSelected && {
-                        backgroundColor: '#1658F4',
-                        borderColor: '#1658F4',
-                      },
-                      !isSelected && {
-                        backgroundColor: theme.surfaceSoft,
-                        borderColor: theme.border,
-                      },
-                    ]}
-                    onPress={() => setSelectedStatus(status)}
-                    activeOpacity={0.7}
-                  >
-                    <Text
-                      style={[
-                        styles.statusPillText,
-                        { color: isSelected ? '#FFFFFF' : theme.text },
-                      ]}
-                    >
-                      {status}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <TouchableOpacity
-              style={[styles.applyBtn, { backgroundColor: '#121715' }]}
-              onPress={() => setSheetVisible(false)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.applyBtnText}>Apply Filters</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
-
-      {/* Item Detail Modal */}
       <ItemDetailModal
         visible={detailVisible}
         item={selectedItem}
@@ -336,229 +371,146 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
   },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 8,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  headerTitle: {
-    fontSize: 34,
-    fontWeight: '900',
-    letterSpacing: -0.8,
-  },
-  titleBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1.5,
-  },
-  titleBadgeText: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    marginTop: 4,
-  },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 4,
+    paddingHorizontal: 18,
+    paddingTop: 14,
   },
-  summaryCard: {
-    borderRadius: 20,
-    borderWidth: 2,
-    padding: 18,
-    marginVertical: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 14,
-    elevation: 5,
-  },
-  summaryCount: {
-    color: '#D9F15D',
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-    marginBottom: 4,
-  },
-  summaryTotal: {
-    color: '#FFFFFF',
-    fontSize: 24,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-  },
-  summaryPerMonth: {
-    color: 'rgba(255, 255, 255, 0.7)',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(217, 241, 93, 0.15)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  statusBadgeText: {
-    color: '#D9F15D',
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-  },
-  groupSection: {
-    marginTop: 16,
-  },
-  groupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  groupTitle: {
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  countChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  groupBadge: {
-    fontSize: 11,
-    fontWeight: '900',
-  },
-  emptyVaultCard: {
-    borderRadius: 20,
-    borderWidth: 2,
-    padding: 24,
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  emptyIconWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: 'rgba(22, 88, 244, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-  emptyVaultTitle: {
-    fontSize: 18,
-    fontWeight: '900',
-    letterSpacing: -0.3,
-    marginBottom: 6,
-  },
-  emptyVaultSubtitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-    lineHeight: 18,
-    marginBottom: 18,
-  },
-  emptyAddBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#D9F15D',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#121715',
-  },
-  emptyAddBtnText: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#121715',
-  },
-  emptyFilterCard: {
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    padding: 20,
-    alignItems: 'center',
-  },
-  emptyFilterText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  sheetOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(18, 23, 21, 0.6)',
-    justifyContent: 'flex-end',
-  },
-  sheetContent: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 2,
-    borderLeftWidth: 2,
-    borderRightWidth: 2,
-    padding: 20,
-    paddingBottom: 36,
-  },
-  sheetHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    alignSelf: 'center',
+  header: {
     marginBottom: 16,
   },
-  sheetHeader: {
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+    marginBottom: 3,
+  },
+  headerSubtitle: {
+    fontSize: 13.5,
+    fontWeight: '400',
+  },
+  searchPill: {
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 18,
+    paddingHorizontal: 16,
+    marginBottom: 16,
   },
-  sheetTitle: {
-    fontSize: 18,
-    fontWeight: '900',
+  searchIcon: {
+    marginRight: 10,
   },
-  sheetSectionLabel: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.2,
+  searchInput: {
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: '400',
+    paddingVertical: 0,
+  },
+  tabsScroll: {
+    marginBottom: 20,
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 24,
+    paddingRight: 16,
+  },
+  tabBtn: {
+    paddingBottom: 8,
+    position: 'relative',
+  },
+  tabText: {
+    fontSize: 14.5,
+  },
+  tabUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 2.5,
+    borderRadius: 2,
+    backgroundColor: '#FF6B2C',
+  },
+  sectionBlock: {
+    marginBottom: 22,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 10,
   },
-  statusFilterRow: {
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  sectionCount: {
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  groupedCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  itemRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginBottom: 24,
-  },
-  statusPill: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1.5,
     alignItems: 'center',
-  },
-  statusPillText: {
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  applyBtn: {
     paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 12,
   },
-  applyBtnText: {
-    color: '#FFFFFF',
+  itemInfo: {
+    flex: 1,
+  },
+  itemTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  itemSubtitle: {
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
+  itemRight: {
+    alignItems: 'flex-end',
+  },
+  itemAmount: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  itemFreq: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  emptyCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 28,
+    alignItems: 'center',
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  emptySubtitle: {
+    fontSize: 13.5,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  emptyAddBtn: {
+    marginTop: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: '#FF6B2C',
+  },
+  emptyAddBtnText: {
+    color: '#121214',
     fontSize: 14,
-    fontWeight: '900',
+    fontWeight: '700',
   },
 });

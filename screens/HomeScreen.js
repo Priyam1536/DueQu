@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,37 +6,35 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
-  Image,
-  Animated,
-  Easing,
   RefreshControl,
-  ActivityIndicator,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useItems } from '../context/ItemContext';
 import { useAuth } from '../context/AuthContext';
-import AppHeader from '../components/AppHeader';
+import ItemAvatar from '../components/ItemAvatar';
 import ItemDetailModal from './ItemDetailModal';
+import { todayCivil, addDays, parseCivilDate, daysBetween } from '../utils/scheduleCalculator';
+import { formatMinorCurrency, formatCompactMinorCurrency } from '../utils/currencyRegistry';
 
-const LIFO_MASCOT = require('../assets/lifo-dashboard.png');
+const SHORT_WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function HomeScreen({ go, onAdd }) {
   const { theme, isDark } = useTheme();
   const { user, userProfile } = useAuth() || {};
   const {
-    items,
-    loading,
-    error,
+    items = [],
+    occurrences = [],
+    primaryCurrency = 'INR',
     refreshItems,
     upNextItem,
     monthlyCommitmentsFormatted,
     monthlyCommitmentsFormattedCompact,
     upcoming30DaysFormatted,
     upcoming30DaysFormattedCompact,
-    upcoming30DaysCount,
-    thisWeekItems,
+    upcoming30DaysOccurrences = [],
+    thisWeekItems = [],
     markPaid,
   } = useItems();
 
@@ -56,40 +54,6 @@ export default function HomeScreen({ go, onAdd }) {
     }
   };
 
-  // Dynamic This Week title
-  const thisWeekTitle = useMemo(() => {
-    const count = thisWeekItems?.length || 0;
-    if (count === 0) return 'Nothing scheduled';
-    if (count === 1) return 'One thing needs you';
-    if (count === 2) return 'Two things need you';
-    if (count === 3) return 'Three things need you';
-    return `${count} things need you`;
-  }, [thisWeekItems?.length]);
-
-  // Gentle idle floating animation for LIFO mascot companion
-  const floatAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const floatLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(floatAnim, {
-          toValue: -4,
-          duration: 2200,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(floatAnim, {
-          toValue: 0,
-          duration: 2200,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    floatLoop.start();
-    return () => floatLoop.stop();
-  }, [floatAnim]);
-
   const firstName =
     userProfile?.firstName ||
     user?.user_metadata?.full_name?.trim()?.split(' ')[0] ||
@@ -97,7 +61,6 @@ export default function HomeScreen({ go, onAdd }) {
     user?.email?.split('@')[0] ||
     'there';
 
-  // Dynamic time-based greeting
   const greetingText = useMemo(() => {
     const hour = new Date().getHours();
     if (hour < 12) return 'Good morning';
@@ -105,15 +68,137 @@ export default function HomeScreen({ go, onAdd }) {
     return 'Good evening';
   }, []);
 
-  // Formatted civil date (e.g. TUESDAY, JUNE 24)
   const formattedDate = useMemo(() => {
     const now = new Date();
-    return now.toLocaleDateString('en-US', {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
-    }).toUpperCase();
+    const weekday = now.toLocaleDateString('en-US', { weekday: 'long' });
+    const month = now.toLocaleDateString('en-US', { month: 'long' });
+    return `${weekday}, ${now.getDate()} ${month}`;
   }, []);
+
+  // Build Mon-Sun current week strip with dot indicators from real occurrences
+  const weekStrip = useMemo(() => {
+    const todayStr = todayCivil();
+    const todayDate = new Date();
+    const dayOfWeek = todayDate.getDay(); // 0=Sun..6=Sat
+    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const mondayStr = addDays(todayStr, mondayOffset);
+
+    const occByDate = {};
+    for (const occ of occurrences) {
+      if (!occ.due_date) continue;
+      if (!occByDate[occ.due_date]) occByDate[occ.due_date] = [];
+      occByDate[occ.due_date].push(occ);
+    }
+
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const dateStr = addDays(mondayStr, i);
+      const parsed = parseCivilDate(dateStr);
+      const dayOccs = occByDate[dateStr] || [];
+      let dotColor = null;
+      if (dayOccs.length > 0) {
+        const hasUnpaid = dayOccs.some(
+          (o) => o.settlement_status !== 'paid' && o.settlement_status !== 'overpaid'
+        );
+        dotColor = hasUnpaid ? '#FF6B2C' : '#34C77B';
+      }
+      days.push({
+        label: SHORT_WEEKDAYS[i],
+        dayNum: parsed.day,
+        dateStr,
+        isToday: dateStr === todayStr,
+        dotColor,
+      });
+    }
+    return days;
+  }, [occurrences]);
+
+  // Coming up list (excluding the hero upNextItem)
+  const comingUpList = useMemo(() => {
+    const todayStr = todayCivil();
+    const source = upcoming30DaysOccurrences.length > 0 ? upcoming30DaysOccurrences : [];
+    const list = [];
+
+    for (const occ of source) {
+      if (upNextItem && (occ.occurrence_id === upNextItem.occurrenceId || occ.id === upNextItem.occurrenceId)) {
+        continue;
+      }
+      const parent = items.find((it) => it.id === occ.item_id);
+      if (!parent) continue;
+
+      const minor = occ.outstanding_balance_minor ?? occ.nominal_amount_minor ?? parent.price_minor ?? 0;
+      const curr = (occ.currency || parent.currency || primaryCurrency || 'INR').toUpperCase();
+      const amountFormatted = minor > 0 ? formatCompactMinorCurrency(minor, curr) : '—';
+
+      let dateLabel = '';
+      let relativeLabel = '';
+      if (occ.due_date) {
+        try {
+          const p = parseCivilDate(occ.due_date);
+          dateLabel = `${p.day} ${SHORT_MONTHS[p.month - 1]}`;
+          const diff = daysBetween(todayStr, occ.due_date);
+          if (diff === 0) relativeLabel = 'Today';
+          else if (diff === 1) relativeLabel = 'Tomorrow';
+          else if (diff > 1) relativeLabel = `in ${diff} days`;
+          else relativeLabel = `${Math.abs(diff)}d overdue`;
+        } catch {
+          dateLabel = occ.due_date;
+        }
+      }
+
+      const catLabel =
+        parent.type === 'subscription'
+          ? 'Subscription'
+          : parent.type === 'bill'
+            ? 'Bill'
+            : parent.type === 'insurance'
+              ? 'Insurance'
+              : parent.type === 'emi'
+                ? 'EMI'
+                : parent.type === 'warranty'
+                  ? 'Warranty'
+                  : 'Item';
+
+      list.push({
+        id: occ.occurrence_id || occ.id || parent.id,
+        occurrenceId: occ.occurrence_id || occ.id,
+        itemId: parent.id,
+        title: parent.title,
+        type: parent.type,
+        subtitle: dateLabel ? `${catLabel} · ${dateLabel}` : catLabel,
+        amountFormatted,
+        relativeLabel,
+        isOverdue: occ.due_date && occ.due_date < todayStr,
+        item: parent,
+        dueText: relativeLabel || dateLabel,
+      });
+
+      if (list.length >= 4) break;
+    }
+
+    // Fallback to thisWeekItems if no upcoming occurrences
+    if (list.length === 0 && thisWeekItems.length > 0) {
+      for (const w of thisWeekItems) {
+        if (upNextItem && w.itemId === upNextItem.itemId) continue;
+        list.push({
+          id: w.id || w.occurrenceId || w.itemId,
+          occurrenceId: w.occurrenceId,
+          itemId: w.itemId,
+          title: w.title,
+          type: w.item?.type || 'bill',
+          subtitle: w.subtitle || 'Upcoming',
+          amountFormatted: w.amountFormatted || '—',
+          relativeLabel: w.dueText || '',
+          isOverdue: false,
+          item: w.item,
+          dueText: w.dueText,
+        });
+        if (list.length >= 4) break;
+      }
+    }
+
+    return list;
+  }, [upcoming30DaysOccurrences, thisWeekItems, items, upNextItem, primaryCurrency]);
 
   const handleMarkPaid = async () => {
     try {
@@ -125,30 +210,35 @@ export default function HomeScreen({ go, onAdd }) {
           upNextItem.currency
         );
         setPaidToast(true);
-        setTimeout(() => setPaidToast(false), 2000);
+        setTimeout(() => setPaidToast(false), 1800);
       }
     } catch (err) {
       Alert.alert('Notice', err.message || 'Payment could not be recorded');
     }
   };
 
-  const handleOpenDetail = (item) => {
-    if (!item) return;
-    const resolved = item.item
-      ? { ...item.item, amountFormatted: item.amountFormatted || item.item.amountFormatted, dueText: item.dueText }
-      : item;
+  const handleOpenDetail = (entry) => {
+    if (!entry) return;
+    const resolved = entry.item
+      ? {
+          ...entry.item,
+          occurrenceId: entry.occurrenceId || entry.item.occurrenceId,
+          amountFormatted: entry.amountFormatted || entry.item.amountFormatted,
+          dueText: entry.dueText || entry.item.dueText,
+        }
+      : entry;
     setSelectedItem(resolved);
     setDetailVisible(true);
   };
 
+  const isUpNextOverdue =
+    upNextItem?.dueText && upNextItem.dueText.toLowerCase().includes('overdue');
+
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+
   return (
     <View style={styles.screen}>
-      {/* 1. App Header */}
-      <AppHeader
-        onSearch={() => go && go('items')}
-        onNotification={() => Alert.alert('Notifications', 'All reminders and dues are up to date.')}
-      />
-
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -156,362 +246,283 @@ export default function HomeScreen({ go, onAdd }) {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={isDark ? '#D9F15D' : '#121715'}
-            colors={['#1658F4', '#D9F15D']}
+            tintColor="#FF6B2C"
+            colors={['#FF6B2C']}
           />
         }
       >
-        {/* 2. Personalised Greeting with ORBIT Mascot */}
-        <View style={styles.greetingRow}>
-          <View style={styles.greetingTextContainer}>
-            <View
-              style={[
-                styles.dateChip,
-                {
-                  backgroundColor: isDark ? '#1C2622' : '#FFFFFF',
-                  borderColor: isDark ? '#2E3D36' : '#121715',
-                },
-              ]}
-            >
-              <Text style={[styles.dateKicker, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                {formattedDate}
-              </Text>
-            </View>
-
-            {/* Heavy visibility greeting headline */}
-            <Text style={styles.greetingHeadline}>
-              <Text style={[styles.greetingIntro, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                {greetingText},{'\n'}
-              </Text>
-              <Text style={styles.greetingName}>
-                {firstName}.
-              </Text>
+        {/* 1. Top Greeting Header + 2 Circular Actions */}
+        <View style={styles.headerRow}>
+          <View style={styles.greetingCol}>
+            <Text style={[styles.dateText, { color: theme.textMuted }]}>
+              {formattedDate}
+            </Text>
+            <Text style={[styles.greetingHeadline, { color: theme.text }]}>
+              {greetingText},{'\n'}{firstName}
             </Text>
           </View>
 
-          {/* LIFO Mascot — Friendly Dashboard Companion (Non-interactive) */}
-          <Animated.View
-            style={[
-              styles.lifoContainer,
-              { transform: [{ translateY: floatAnim }] },
-            ]}
-            pointerEvents="none"
-            accessibilityRole="image"
-            accessibilityLabel="LIFO Mascot"
-          >
-            <Image
-              source={LIFO_MASCOT}
-              style={styles.lifoMascotImage}
-              resizeMode="contain"
-            />
-          </Animated.View>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={[styles.circleActionBtn, { backgroundColor: isDark ? '#1E1F24' : '#FFFFFF', borderColor: cardBorder }]}
+              onPress={() => go && go('insights')}
+              activeOpacity={0.75}
+              accessibilityLabel="Open Insights"
+            >
+              <Ionicons name="stats-chart" size={17} color={theme.text} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.circleActionBtn, { backgroundColor: isDark ? '#1E1F24' : '#FFFFFF', borderColor: cardBorder }]}
+              onPress={() =>
+                Alert.alert(
+                  'DueQu Notifications',
+                  upNextItem
+                    ? `${upNextItem.title} (${upNextItem.dueText || 'Due soon'}) — ${upNextItem.amountFormatted}`
+                    : 'All reminders and dues are up to date.'
+                )
+              }
+              activeOpacity={0.75}
+              accessibilityLabel="Notifications"
+            >
+              <Ionicons name="notifications-outline" size={18} color={theme.text} />
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* 3. Up Next — Prominent Actionable Card */}
+        {/* 2. Hero Card (Up Next) */}
         {upNextItem ? (
-          <LinearGradient
-            colors={['#1F343B', '#131F23']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.upNextCard, { borderColor: isDark ? '#2E4952' : '#121715' }]}
-          >
-            {/* Top Tag Row */}
-            <View style={styles.upNextHeader}>
-              <View style={styles.upNextTag}>
-                <View style={styles.yellowDot} />
-                <Text style={styles.upNextTagText}>UP NEXT</Text>
-              </View>
-              <View style={styles.dueBadge}>
-                <Text style={styles.dueText}>{upNextItem.dueText || 'Due soon'}</Text>
-              </View>
-            </View>
-
-            {/* Main Item Row */}
-            <View style={styles.upNextMain}>
-              <View style={styles.serviceLogo}>
-                <Text style={styles.serviceLogoText}>
-                  {(upNextItem.title || 'U')[0].toUpperCase()}
-                </Text>
-              </View>
-              <View style={styles.serviceInfo}>
-                <Text style={styles.serviceTitle} numberOfLines={1}>
+          <View style={[styles.heroCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.heroTopRow}>
+              <ItemAvatar
+                title={upNextItem.title}
+                type={upNextItem.item?.type || 'subscription'}
+                logoUrl={upNextItem.item?.brand_logo_url}
+                domain={upNextItem.item?.brand_domain}
+                size={42}
+                borderRadius={11}
+              />
+              <View style={styles.heroTitleCol}>
+                <Text style={[styles.heroItemTitle, { color: theme.text }]} numberOfLines={1}>
                   {upNextItem.title}
                 </Text>
-                <Text style={styles.serviceSubtitle} numberOfLines={1}>
-                  {upNextItem.subtitle}
+                <Text
+                  style={[
+                    styles.heroStatusText,
+                    { color: isUpNextOverdue ? '#FF6B2C' : theme.textMuted },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {upNextItem.dueText || upNextItem.subtitle || 'Due soon'}
                 </Text>
               </View>
-              <Text style={styles.servicePrice} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                {upNextItem.amountFormatted}
-              </Text>
             </View>
 
-            {/* Actions Row */}
-            <View style={styles.upNextActions}>
+            <Text
+              style={[styles.heroAmount, { color: theme.text }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
+              {upNextItem.amountFormatted}
+            </Text>
+
+            <View style={styles.heroButtonsRow}>
               <TouchableOpacity
-                style={styles.actionButton}
+                style={[styles.detailsBtn, { backgroundColor: isDark ? '#25262B' : '#ECEEF2' }]}
                 onPress={() => handleOpenDetail(upNextItem)}
-                activeOpacity={0.7}
+                activeOpacity={0.8}
               >
-                <Text style={styles.actionButtonText}>View details</Text>
+                <Text style={[styles.detailsBtnText, { color: theme.text }]}>Details</Text>
               </TouchableOpacity>
 
-              <View style={styles.actionDivider} />
-
               <TouchableOpacity
-                style={[styles.actionButton, styles.paidActionButton]}
+                style={styles.markPaidBtn}
                 onPress={handleMarkPaid}
-                activeOpacity={0.7}
+                activeOpacity={0.85}
               >
-                <Ionicons name="checkmark-sharp" size={17} color="#D9F15D" />
-                <Text style={styles.paidButtonText}>
-                  {paidToast ? 'PAID ✓' : 'MARK PAID'}
+                <Text style={styles.markPaidBtnText}>
+                  {paidToast ? 'Paid ✓' : 'Mark as paid'}
                 </Text>
               </TouchableOpacity>
             </View>
-          </LinearGradient>
+          </View>
         ) : (
-          /* Graceful Empty State */
-          <View style={[styles.emptyUpNextCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <View style={styles.emptyIconCircle}>
-              <Ionicons name="checkmark-done" size={26} color="#10B981" />
+          <View style={[styles.emptyHeroCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={[styles.emptyIconCircle, { backgroundColor: 'rgba(52, 199, 123, 0.14)' }]}>
+              <Ionicons name="checkmark-done" size={24} color="#34C77B" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.emptyTitle, { color: theme.text }]}>
-                {items.length === 0 ? 'No upcoming obligations' : 'All clear right now'}
+                {items.length === 0 ? 'No upcoming dues' : 'All caught up'}
               </Text>
               <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
                 {items.length === 0
-                  ? 'Add your subscriptions, bills, or renewals to track them.'
-                  : 'No upcoming dues in the next 48 hours.'}
+                  ? 'Add subscriptions, bills, or policies to start tracking.'
+                  : 'No payments due in the next 48 hours.'}
               </Text>
             </View>
             <TouchableOpacity
               style={styles.emptyAddBtn}
               onPress={() => onAdd && onAdd()}
-              activeOpacity={0.7}
+              activeOpacity={0.8}
             >
-              <Text style={styles.emptyAddBtnText}>+ Add</Text>
+              <Text style={styles.emptyAddBtnText}>Add</Text>
             </TouchableOpacity>
           </View>
         )}
 
-        {/* 4. Your Overview — Compact Insights (2 Summary Cards, Not Large Charts) */}
-        <View style={styles.sectionBlock}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={[styles.sectionEyebrow, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                YOUR OVERVIEW
-              </Text>
-              <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                Compact Insights
-              </Text>
+        {/* 3. 7-Day Week Strip */}
+        <TouchableOpacity
+          style={[styles.weekCard, { backgroundColor: cardBg, borderColor: cardBorder }]}
+          onPress={() => go && go('calendar')}
+          activeOpacity={0.85}
+        >
+          {weekStrip.map((d) => (
+            <View key={d.dateStr} style={styles.weekDayCol}>
+              <Text style={[styles.weekDayLabel, { color: theme.textMuted }]}>{d.label}</Text>
+              <View
+                style={[
+                  styles.weekDayCircle,
+                  d.isToday && {
+                    backgroundColor: isDark ? '#FFFFFF' : '#121316',
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.weekDayNum,
+                    {
+                      color: d.isToday
+                        ? isDark
+                          ? '#121214'
+                          : '#FFFFFF'
+                        : theme.text,
+                    },
+                  ]}
+                >
+                  {d.dayNum}
+                </Text>
+              </View>
+              <View style={styles.dotSlot}>
+                {d.dotColor ? (
+                  <View style={[styles.dayDot, { backgroundColor: d.dotColor }]} />
+                ) : null}
+              </View>
             </View>
-            <TouchableOpacity
-              style={[
-                styles.seeInsightsBtn,
-                {
-                  backgroundColor: isDark ? '#1C2622' : '#FFFFFF',
-                  borderColor: isDark ? '#2E3D36' : '#121715',
-                },
-              ]}
-              onPress={() => go && go('insights')}
-              activeOpacity={0.7}
+          ))}
+        </TouchableOpacity>
+
+        {/* 4. 3-Column Summary Strip */}
+        <TouchableOpacity
+          style={[styles.summaryStripCard, { backgroundColor: cardBg, borderColor: cardBorder }]}
+          onPress={() => go && go('insights')}
+          activeOpacity={0.85}
+        >
+          <View style={styles.summaryCol}>
+            <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>This month</Text>
+            <Text
+              style={[styles.summaryValue, { color: theme.text }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
             >
-              <Text style={[styles.seeInsightsText, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                See Insights →
-              </Text>
-            </TouchableOpacity>
+              {monthlyCommitmentsFormattedCompact || monthlyCommitmentsFormatted || '₹0'}
+            </Text>
           </View>
 
-          {/* Two Compact Summary Cards in a 2-Column Row */}
-          <View style={styles.compactCardsRow}>
-            {/* Card 1: Monthly Commitments */}
-            <TouchableOpacity
-              style={[
-                styles.compactCard,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: isDark ? theme.border : '#121715',
-                },
-              ]}
-              onPress={() => go && go('insights')}
-              activeOpacity={0.8}
-            >
-              <View style={styles.compactCardTop}>
-                <Text
-                  style={[styles.compactCardLabel, { color: isDark ? '#D9F15D' : '#121715' }]}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  MONTHLY COMMITMENTS
-                </Text>
-                <View style={[styles.compactCardIconBox, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(18, 23, 21, 0.06)' }]}>
-                  <Ionicons name="bar-chart-outline" size={13} color={isDark ? '#D9F15D' : '#121715'} />
-                </View>
-              </View>
-              <Text
-                style={[styles.compactCardAmount, { color: isDark ? '#FFFFFF' : '#121715' }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-              >
-                {monthlyCommitmentsFormattedCompact || monthlyCommitmentsFormatted}
-              </Text>
-              <View style={styles.compactStatusRow}>
-                <View style={[styles.statusChip, { backgroundColor: 'rgba(16, 185, 129, 0.14)' }]}>
-                  <Ionicons name="checkmark-circle" size={12} color="#10B981" />
-                  <Text style={styles.statusChipText}>
-                    {items.length > 0 ? `${items.length} active` : 'No commitments'}
-                  </Text>
-                </View>
-              </View>
-            </TouchableOpacity>
+          <View style={[styles.summaryDivider, { backgroundColor: theme.divider }]} />
 
-            {/* Card 2: Upcoming Dues & Renewals */}
-            <TouchableOpacity
-              style={[
-                styles.compactCard,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: isDark ? theme.border : '#121715',
-                },
-              ]}
-              onPress={() => go && go('calendar')}
-              activeOpacity={0.8}
+          <View style={styles.summaryCol}>
+            <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Due in 30 days</Text>
+            <Text
+              style={[styles.summaryValue, { color: theme.text }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
             >
-              <View style={styles.compactCardTop}>
-                <Text
-                  style={[styles.compactCardLabel, { color: isDark ? '#D9F15D' : '#121715' }]}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  UPCOMING DUES
-                </Text>
-                <View style={[styles.compactCardIconBox, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(18, 23, 21, 0.06)' }]}>
-                  <Ionicons name="calendar-outline" size={13} color={isDark ? '#D9F15D' : '#121715'} />
-                </View>
-              </View>
-              <Text
-                style={[styles.compactCardAmount, { color: isDark ? '#FFFFFF' : '#121715' }]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-              >
-                {upcoming30DaysFormattedCompact || upcoming30DaysFormatted}
-              </Text>
-              <View style={styles.compactStatusRow}>
-                <View style={[styles.statusChip, { backgroundColor: 'rgba(217, 241, 93, 0.18)' }]}>
-                  <Text style={[styles.statusChipText, { color: isDark ? '#D9F15D' : '#0E5C48' }]}>
-                    {upcoming30DaysCount === 0 ? 'No dues in 30d' : `${upcoming30DaysCount} due in 30 days`}
-                  </Text>
-                </View>
-              </View>
-            </TouchableOpacity>
+              {upcoming30DaysFormattedCompact || upcoming30DaysFormatted || '₹0'}
+            </Text>
           </View>
+
+          <View style={[styles.summaryDivider, { backgroundColor: theme.divider }]} />
+
+          <View style={styles.summaryCol}>
+            <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Active</Text>
+            <Text style={[styles.summaryValue, { color: theme.text }]}>{items.length}</Text>
+          </View>
+        </TouchableOpacity>
+
+        {/* 5. Coming up Section */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>Coming up</Text>
+          <TouchableOpacity onPress={() => go && go('items')} activeOpacity={0.7}>
+            <Text style={[styles.seeAllText, { color: theme.textMuted }]}>See all</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* 5. This Week — Concise List of Upcoming Responsibilities */}
-        <View style={styles.sectionBlock}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={[styles.sectionEyebrow, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                THIS WEEK
-              </Text>
-              <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                {thisWeekTitle}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[
-                styles.calendarLinkBtn,
-                {
-                  backgroundColor: isDark ? '#1C2622' : '#FFFFFF',
-                  borderColor: isDark ? '#2E3D36' : '#121715',
-                },
-              ]}
-              onPress={() => go && go('calendar')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.sectionLink, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                Calendar →
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {thisWeekItems.length === 0 ? (
-            <View style={[styles.emptyWeekCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-              <Ionicons name="calendar-outline" size={20} color={theme.textMuted} />
-              <Text style={[styles.emptyWeekText, { color: theme.textMuted }]}>
-                No deadlines this week. You're all caught up!
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.timelineList}>
-              {thisWeekItems.map((item) => {
-                const dotColor =
-                  item.type === 'bill'
-                    ? '#F59E0B'
-                    : item.type === 'insurance'
-                    ? '#10B981'
-                    : item.type === 'subscription'
-                    ? '#1658F4'
-                    : item.type === 'warranty'
-                    ? '#E96140'
-                    : '#64748B';
-
-                return (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={[styles.timelineRow, { borderBottomColor: theme.line }]}
-                    onPress={() => handleOpenDetail(item.item || item)}
-                    activeOpacity={0.7}
-                  >
-                    <View
+        {comingUpList.length > 0 ? (
+          <View style={[styles.groupedCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            {comingUpList.map((entry, idx) => (
+              <TouchableOpacity
+                key={entry.id || idx}
+                style={[
+                  styles.comingRow,
+                  idx > 0 && { borderTopWidth: 1, borderTopColor: theme.divider },
+                ]}
+                onPress={() => handleOpenDetail(entry)}
+                activeOpacity={0.75}
+              >
+                <ItemAvatar
+                  title={entry.title}
+                  type={entry.type}
+                  logoUrl={entry.item?.brand_logo_url}
+                  domain={entry.item?.brand_domain}
+                  size={40}
+                  borderRadius={11}
+                />
+                <View style={styles.comingInfo}>
+                  <Text style={[styles.comingTitle, { color: theme.text }]} numberOfLines={1}>
+                    {entry.title}
+                  </Text>
+                  <Text style={[styles.comingSubtitle, { color: theme.textMuted }]} numberOfLines={1}>
+                    {entry.subtitle}
+                  </Text>
+                </View>
+                <View style={styles.comingRight}>
+                  <Text style={[styles.comingAmount, { color: theme.text }]}>
+                    {entry.amountFormatted}
+                  </Text>
+                  {Boolean(entry.relativeLabel) && (
+                    <Text
                       style={[
-                        styles.dateBadgeBox,
-                        {
-                          backgroundColor: isDark ? '#1C2622' : '#FFFFFF',
-                          borderColor: isDark ? '#2E3D36' : '#121715',
-                        },
+                        styles.comingRel,
+                        { color: entry.isOverdue ? '#FF6B2C' : theme.textMuted },
                       ]}
                     >
-                      <Text style={[styles.timelineDate, { color: theme.text }]}>
-                        {item.dayNumber}
-                      </Text>
-                      <Text style={[styles.timelineDay, { color: theme.textMuted }]}>
-                        {item.dayOfWeek}
-                      </Text>
-                    </View>
-                    <View style={styles.timelineInfoCol}>
-                      <Text
-                        style={[styles.timelineTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}
-                        numberOfLines={1}
-                      >
-                        {item.title}
-                      </Text>
-                      <Text style={[styles.timelineMeta, { color: theme.textMuted }]} numberOfLines={1}>
-                        {item.meta}
-                      </Text>
-                    </View>
-                    <View style={[styles.dotIndicator, { backgroundColor: dotColor }]} />
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          )}
-        </View>
+                      {entry.relativeLabel}
+                    </Text>
+                  )}
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : (
+          <View style={[styles.emptyComingCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <Text style={[styles.emptyComingText, { color: theme.textMuted }]}>
+              No other upcoming payments scheduled.
+            </Text>
+          </View>
+        )}
 
-        {/* Bottom padding for fixed bottom navigation */}
-        <View style={{ height: 100 }} />
+        <View style={{ height: 112 }} />
       </ScrollView>
 
-      {/* Item Detail Modal */}
       <ItemDetailModal
         visible={detailVisible}
         item={selectedItem}
         onClose={() => setDetailVisible(false)}
-        onMarkPaid={handleMarkPaid}
+        onMarkPaid={markPaid}
       />
     </View>
   );
@@ -523,376 +534,263 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 4,
+    paddingHorizontal: 18,
+    paddingTop: 14,
   },
-  greetingRow: {
+  headerRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 14,
+    justifyContent: 'space-between',
+    marginBottom: 18,
   },
-  greetingTextContainer: {
+  greetingCol: {
     flex: 1,
-    marginRight: 12,
+    paddingRight: 12,
   },
-  dateChip: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    marginBottom: 8,
-  },
-  dateKicker: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.2,
+  dateText: {
+    fontSize: 13,
+    fontWeight: '400',
+    marginBottom: 3,
   },
   greetingHeadline: {
-    fontSize: 34,
-    lineHeight: 38,
-    letterSpacing: -1,
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    lineHeight: 30,
   },
-  greetingIntro: {
-    fontWeight: '900',
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  greetingName: {
-    fontWeight: '900',
-    color: '#D9F15D',
-  },
-  lifoContainer: {
-    width: 80,
-    height: 80,
+  circleActionBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  lifoMascotImage: {
-    width: '100%',
-    height: '100%',
-  },
-  upNextCard: {
+  heroCard: {
     borderRadius: 22,
-    borderWidth: 2,
-    padding: 18,
-    marginVertical: 10,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 14,
-    elevation: 6,
+    borderWidth: 1,
+    padding: 20,
+    marginBottom: 14,
   },
-  emptyUpNextCard: {
-    borderRadius: 22,
-    borderWidth: 2,
-    padding: 18,
-    marginVertical: 10,
+  heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
   },
-  emptyIconCircle: {
-    width: 44,
-    height: 44,
+  heroTitleCol: {
+    flex: 1,
+  },
+  heroItemTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+    marginBottom: 2,
+  },
+  heroStatusText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  heroAmount: {
+    fontSize: 34,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+    marginTop: 18,
+    marginBottom: 20,
+  },
+  heroButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  detailsBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailsBtnText: {
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  markPaidBtn: {
+    flex: 1.15,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#FF6B2C',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  markPaidBtnText: {
+    color: '#121214',
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  emptyHeroCard: {
     borderRadius: 22,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderWidth: 1,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginBottom: 14,
+  },
+  emptyIconCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   emptyTitle: {
-    fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: -0.2,
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 2,
   },
   emptySubtitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 2,
+    fontSize: 12.5,
   },
   emptyAddBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#D9F15D',
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: '#121715',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 16,
+    backgroundColor: '#FF6B2C',
   },
   emptyAddBtnText: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: '#121715',
-  },
-  upNextHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  upNextTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  yellowDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: '#F59E0B',
-  },
-  upNextTagText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-  },
-  dueBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  dueText: {
-    color: '#D9F15D',
-    fontSize: 11,
-    fontWeight: '900',
-  },
-  upNextMain: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 18,
-  },
-  serviceLogo: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: '#10B981',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  serviceLogoText: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '900',
-  },
-  serviceInfo: {
-    flex: 1,
-  },
-  serviceTitle: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '900',
-    letterSpacing: -0.3,
-    marginBottom: 2,
-  },
-  serviceSubtitle: {
-    color: 'rgba(255, 255, 255, 0.75)',
-    fontSize: 12,
+    color: '#121214',
+    fontSize: 13,
     fontWeight: '700',
   },
-  servicePrice: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-  },
-  upNextActions: {
+  weekCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.15)',
-    paddingTop: 12,
+    justifyContent: 'space-between',
+    marginBottom: 14,
   },
-  actionButton: {
+  weekDayCol: {
     flex: 1,
-    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  weekDayLabel: {
+    fontSize: 11.5,
+    fontWeight: '500',
+  },
+  weekDayCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 4,
   },
-  actionButtonText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
+  weekDayNum: {
+    fontSize: 14.5,
+    fontWeight: '600',
   },
-  paidActionButton: {
-    backgroundColor: 'rgba(217, 241, 93, 0.15)',
-    borderRadius: 8,
-    paddingVertical: 6,
+  dotSlot: {
+    height: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  paidButtonText: {
-    color: '#D9F15D',
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.8,
+  dayDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
   },
-  actionDivider: {
-    width: 1,
-    height: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    marginHorizontal: 4,
-  },
-  sectionBlock: {
-    marginVertical: 14,
-  },
-  sectionHeader: {
+  summaryStripCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
     flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 22,
+  },
+  summaryCol: {
+    flex: 1,
+    paddingHorizontal: 8,
+  },
+  summaryDivider: {
+    width: 1,
+    height: 34,
+  },
+  summaryLabel: {
+    fontSize: 11.5,
+    fontWeight: '400',
+    marginBottom: 5,
+  },
+  summaryValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'flex-end',
     marginBottom: 12,
   },
-  sectionEyebrow: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-    marginBottom: 4,
-  },
   sectionTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: -0.5,
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
-  seeInsightsBtn: {
-    borderWidth: 1.5,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  seeAllText: {
+    fontSize: 13.5,
+    fontWeight: '500',
   },
-  seeInsightsText: {
-    fontSize: 11,
-    fontWeight: '900',
+  groupedCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
   },
-  compactCardsRow: {
+  comingRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     gap: 12,
   },
-  compactCard: {
+  comingInfo: {
     flex: 1,
-    borderRadius: 18,
-    borderWidth: 2,
-    padding: 14,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
   },
-  compactCardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
-  },
-  compactCardLabel: {
-    flex: 1,
-    fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-    marginRight: 4,
-  },
-  compactCardIconBox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  compactCardAmount: {
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: -0.6,
-    marginBottom: 8,
-  },
-  compactStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  statusChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  statusChipText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#10B981',
-  },
-  calendarLinkBtn: {
-    borderWidth: 1.5,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  sectionLink: {
-    fontSize: 11,
-    fontWeight: '900',
-  },
-  timelineList: {
-    marginTop: 4,
-  },
-  timelineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 64,
-    borderBottomWidth: 1,
-  },
-  dateBadgeBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  timelineDate: {
-    fontSize: 16,
-    fontWeight: '900',
-    lineHeight: 18,
-  },
-  timelineDay: {
-    fontSize: 8,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-  },
-  timelineInfoCol: {
-    flex: 1,
-    paddingLeft: 12,
-  },
-  timelineTitle: {
+  comingTitle: {
     fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: -0.2,
+    fontWeight: '600',
     marginBottom: 2,
   },
-  timelineMeta: {
+  comingSubtitle: {
+    fontSize: 12.5,
+    fontWeight: '400',
+  },
+  comingRight: {
+    alignItems: 'flex-end',
+  },
+  comingAmount: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  comingRel: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '400',
   },
-  dotIndicator: {
-    width: 9,
-    height: 9,
-    borderRadius: 4.5,
-  },
-  emptyWeekCard: {
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    paddingVertical: 20,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
+  emptyComingCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 20,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    marginTop: 8,
   },
-  emptyWeekText: {
-    fontSize: 13,
-    fontWeight: '700',
+  emptyComingText: {
+    fontSize: 13.5,
   },
 });

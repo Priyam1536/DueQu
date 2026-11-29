@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,120 +9,184 @@ import {
   Modal,
   Switch,
   Alert,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useItems } from '../context/ItemContext';
-import { getCurrencySymbol } from '../utils/currencyRegistry';
-import { todayCivil, addDays, parseCivilDate } from '../utils/scheduleCalculator';
+import { getCurrencySymbol, toMajorUnits } from '../utils/currencyRegistry';
+import { todayCivil, parseCivilDate } from '../utils/scheduleCalculator';
+import { resolveBrand, resolveBrandSync, EMPTY_BRAND } from '../services/brandService';
+import BrandLogo from '../components/BrandLogo';
 import SaveSuccessModal from '../components/SaveSuccessModal';
 import CustomDatePickerModal from '../components/CustomDatePickerModal';
 import CurrencyPickerModal from '../components/CurrencyPickerModal';
 
 const CATEGORIES = [
-  {
-    id: 'subscription',
-    label: 'Subscription',
-    icon: 'repeat',
-    color: '#10B981',
-    bgColor: 'rgba(16, 185, 129, 0.12)',
-    note: 'Apps, memberships & streaming services',
-    defaultCycle: 'Monthly',
-    shape: 'circle',
-  },
-  {
-    id: 'bill',
-    label: 'Bill',
-    icon: 'receipt-outline',
-    color: '#F59E0B',
-    bgColor: 'rgba(245, 158, 11, 0.12)',
-    note: 'Utilities, rent, internet & electricity',
-    defaultCycle: 'Monthly',
-    shape: 'rounded',
-  },
-  {
-    id: 'emi',
-    label: 'EMI',
-    icon: 'card-outline',
-    color: '#EAB308',
-    bgColor: 'rgba(234, 179, 8, 0.12)',
-    note: 'Car loans, mortgages & instalments',
-    defaultCycle: 'Monthly',
-    shape: 'circle',
-  },
-  {
-    id: 'warranty',
-    label: 'Warranty',
-    icon: 'shield-outline',
-    color: '#E96140',
-    bgColor: 'rgba(233, 97, 64, 0.12)',
-    note: 'Tech devices, appliances & coverage',
-    defaultCycle: 'One-time',
-    shape: 'leaf',
-  },
-  {
-    id: 'insurance',
-    label: 'Insurance',
-    icon: 'shield-checkmark-outline',
-    color: '#1658F4',
-    bgColor: 'rgba(22, 88, 244, 0.12)',
-    note: 'Health, vehicle & property policies',
-    defaultCycle: 'Yearly',
-    shape: 'rounded',
-  },
-  {
-    id: 'document',
-    label: 'Document',
-    icon: 'document-text-outline',
-    color: '#64748B',
-    bgColor: 'rgba(100, 116, 139, 0.12)',
-    note: 'Passports, IDs, contracts & records',
-    defaultCycle: 'One-time',
-    shape: 'rounded',
-  },
+  { id: 'subscription', label: 'Subscription', defaultCycle: 'Monthly' },
+  { id: 'bill', label: 'Bill', defaultCycle: 'Monthly' },
+  { id: 'emi', label: 'EMI', defaultCycle: 'Monthly' },
+  { id: 'warranty', label: 'Warranty', defaultCycle: 'One-time' },
+  { id: 'insurance', label: 'Insurance', defaultCycle: 'Yearly' },
+  { id: 'document', label: 'Document', defaultCycle: 'One-time' },
 ];
+
+const CYCLES = ['One-time', 'Monthly', 'Quarterly', 'Yearly'];
+
+const REMINDER_OPTIONS = [
+  { id: '7d', label: '1 week before' },
+  { id: '48h', label: '48 hours before' },
+  { id: '1d', label: '1 day before' },
+  { id: '0d', label: 'On the day' },
+];
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function AddItemModal({
   visible,
   onClose,
   onSaved,
+  editingItem = null,
 }) {
   const { theme, isDark } = useTheme();
-  const { addItem, accountCurrency } = useItems();
+  const { addItem, updateItem, accountCurrency } = useItems();
 
-  const [step, setStep] = useState(1); // 1: Choose category, 2: Form
+  const isEditMode = Boolean(editingItem && editingItem.id);
+
   const [selectedCat, setSelectedCat] = useState(CATEGORIES[0]);
-
-  // Form Fields
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
   const [selectedCurrency, setSelectedCurrency] = useState(accountCurrency || 'INR');
   const [cycle, setCycle] = useState('Monthly');
   const [nextDate, setNextDate] = useState(todayCivil());
   const [notes, setNotes] = useState('');
-  const [smartReminders, setSmartReminders] = useState(true);
+  const [remindMe, setRemindMe] = useState(true);
+  const [selectedReminders, setSelectedReminders] = useState(['7d', '48h']);
   const [isSaving, setIsSaving] = useState(false);
+  const [resolvedBrand, setResolvedBrand] = useState(EMPTY_BRAND);
+  const [brandLoading, setBrandLoading] = useState(false);
+  const lookupIdRef = useRef(0);
+
   const [successVisible, setSuccessVisible] = useState(false);
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [currencyPickerVisible, setCurrencyPickerVisible] = useState(false);
+  const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
+  const [cyclePickerVisible, setCyclePickerVisible] = useState(false);
 
-  // Sync selected currency with account default when available
   useEffect(() => {
-    if (accountCurrency) {
-      setSelectedCurrency(accountCurrency);
+    if (!visible) return;
+    if (isEditMode) {
+      const cat =
+        CATEGORIES.find((c) => c.id === (editingItem.type || '').toLowerCase()) ||
+        CATEGORIES[0];
+      setSelectedCat(cat);
+      setName(editingItem.title || editingItem.name || '');
+
+      const curr = (
+        editingItem.currency ||
+        editingItem.details?.currency ||
+        accountCurrency ||
+        'INR'
+      ).toUpperCase();
+      setSelectedCurrency(curr);
+
+      const minor =
+        editingItem.price_minor ??
+        editingItem.amount_minor ??
+        editingItem.details?.price_minor ??
+        editingItem.details?.amount_minor ??
+        0;
+      setPrice(minor > 0 ? String(toMajorUnits(minor, curr)) : '');
+
+      const rawFreq =
+        editingItem.frequency ||
+        editingItem.billing_frequency ||
+        editingItem.details?.billing_frequency ||
+        'monthly';
+      const freqMap = {
+        one_time: 'One-time',
+        monthly: 'Monthly',
+        quarterly: 'Quarterly',
+        yearly: 'Yearly',
+      };
+      setCycle(freqMap[rawFreq.toLowerCase()] || 'Monthly');
+
+      const d =
+        editingItem.next_payment_date ||
+        editingItem.details?.next_payment_date ||
+        editingItem.details?.due_date ||
+        todayCivil();
+      setNextDate(d);
+      setNotes(editingItem.notes || '');
+      if (editingItem.brand_domain || editingItem.brand_logo_url) {
+        setResolvedBrand({
+          brandName: editingItem.brand_name || null,
+          brandDomain: editingItem.brand_domain || null,
+          brandLogoUrl: editingItem.brand_logo_url || null,
+          brandSource: editingItem.brand_source || 'directory',
+        });
+      } else {
+        setResolvedBrand(resolveBrandSync(editingItem.title || editingItem.name || ''));
+      }
+    } else {
+      setSelectedCat(CATEGORIES[0]);
+      setName('');
+      setPrice('');
+      setSelectedCurrency(accountCurrency || 'INR');
+      setCycle('Monthly');
+      setNextDate(todayCivil());
+      setNotes('');
+      setRemindMe(true);
+      setSelectedReminders(['7d', '48h']);
+      setResolvedBrand(EMPTY_BRAND);
     }
-  }, [accountCurrency]);
+    setBrandLoading(false);
+    setIsSaving(false);
+    setSuccessVisible(false);
+  }, [visible, editingItem, accountCurrency, isEditMode]);
+
+  // Debounced automatic service provider brand resolution as user types
+  useEffect(() => {
+    if (!visible) return;
+    const trimmed = (name || '').trim();
+    if (trimmed.length < 2) {
+      setResolvedBrand(EMPTY_BRAND);
+      setBrandLoading(false);
+      return;
+    }
+
+    const syncHit = resolveBrandSync(trimmed);
+    if (syncHit.brandDomain) {
+      setResolvedBrand(syncHit);
+      setBrandLoading(false);
+      return;
+    }
+
+    const reqId = ++lookupIdRef.current;
+    setBrandLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const result = await resolveBrand(trimmed);
+        if (lookupIdRef.current === reqId) {
+          setResolvedBrand(result || EMPTY_BRAND);
+        }
+      } finally {
+        if (lookupIdRef.current === reqId) {
+          setBrandLoading(false);
+        }
+      }
+    }, 450);
+
+    return () => clearTimeout(timer);
+  }, [name, visible]);
 
   const formattedNextDate = useMemo(() => {
     try {
       if (nextDate && /^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
         const { year, month, day } = parseCivilDate(nextDate);
-        const monthNames = [
-          'January', 'February', 'March', 'April', 'May', 'June',
-          'July', 'August', 'September', 'October', 'November', 'December',
-        ];
-        return `${day} ${monthNames[month - 1]} ${year}`;
+        return `${day} ${SHORT_MONTHS[month - 1]} ${year}`;
       }
     } catch {
       // fallback
@@ -130,48 +194,80 @@ export default function AddItemModal({
     return nextDate || todayCivil();
   }, [nextDate]);
 
-  const resetForm = () => {
-    setStep(1);
-    setSelectedCat(CATEGORIES[0]);
-    setName('');
-    setPrice('');
-    setSelectedCurrency(accountCurrency || 'INR');
-    setCycle('Monthly');
-    setNextDate(todayCivil());
-    setNotes('');
-    setSmartReminders(true);
-    setIsSaving(false);
-    setSuccessVisible(false);
-    setDatePickerVisible(false);
-    setCurrencyPickerVisible(false);
+  const toggleReminderChip = (id) => {
+    setSelectedReminders((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
-  const handleSelectCategory = (cat) => {
-    setSelectedCat(cat);
-    setCycle(cat.defaultCycle);
-    setStep(2);
+  const handleAttachReceipt = () => {
+    Alert.alert(
+      'Receipt & Policy Extraction',
+      'Select a PDF, PNG, or JPG receipt in your device files to auto-fill item details, or fill in the fields manually below.',
+      [{ text: 'OK' }]
+    );
   };
 
   const handleSave = async () => {
+    if (isSaving) return;
     if (!name.trim()) {
-      Alert.alert('Missing Field', 'Please enter a name for this item.');
+      Alert.alert('Missing Name', 'Please enter a name for this item.');
       return;
     }
 
     try {
       setIsSaving(true);
       const cleanedPrice = price ? price.replace(/[^0-9.]/g, '') : '';
-      await addItem({
-        type: selectedCat.id,
-        title: name.trim(),
-        price: cleanedPrice || null,
-        currency: selectedCurrency,
-        frequency: cycle ? cycle.toLowerCase().replace('-', '_') : 'monthly',
-        nextPaymentDate: nextDate || todayCivil(),
-        notes: notes.trim(),
-      });
+      const freqVal = cycle ? cycle.toLowerCase().replace('-', '_') : 'monthly';
 
-      // Show animated success celebration
+      const finalBrand =
+        resolvedBrand?.brandDomain
+          ? resolvedBrand
+          : await resolveBrand(name.trim(), { skipApi: true });
+
+      if (isEditMode && updateItem) {
+        const parsedPrice = cleanedPrice ? parseFloat(cleanedPrice) : NaN;
+        const priceMinor = !isNaN(parsedPrice) && parsedPrice > 0 ? Math.round(parsedPrice * 100) : null;
+        const effectiveType = selectedCat.id === 'emi' ? 'bill' : selectedCat.id;
+        const detailUpdates = {};
+        if (effectiveType === 'subscription') {
+          detailUpdates.price_minor = priceMinor;
+          detailUpdates.currency = selectedCurrency;
+          detailUpdates.billing_frequency = freqVal;
+        } else if (effectiveType === 'bill') {
+          detailUpdates.amount_minor = priceMinor;
+          detailUpdates.currency = selectedCurrency;
+        } else if (effectiveType === 'insurance') {
+          detailUpdates.premium_amount_minor = priceMinor;
+          detailUpdates.premium_currency = selectedCurrency;
+        }
+
+        await updateItem(
+          editingItem.id,
+          {
+            title: name.trim(),
+            category: effectiveType,
+            notes: notes.trim() || null,
+            brand_name: finalBrand.brandName,
+            brand_domain: finalBrand.brandDomain,
+            brand_logo_url: finalBrand.brandLogoUrl,
+            brand_source: finalBrand.brandSource,
+          },
+          detailUpdates
+        );
+      } else {
+        await addItem({
+          type: selectedCat.id,
+          title: name.trim(),
+          price: cleanedPrice || null,
+          currency: selectedCurrency,
+          frequency: freqVal,
+          nextPaymentDate: nextDate || todayCivil(),
+          notes: notes.trim(),
+          brand: finalBrand,
+        });
+      }
+
       setSuccessVisible(true);
     } catch (err) {
       setIsSaving(false);
@@ -180,435 +276,375 @@ export default function AddItemModal({
   };
 
   const handleSuccessFinished = () => {
-    resetForm();
+    setSuccessVisible(false);
+    setIsSaving(false);
     if (onSaved) onSaved();
     if (onClose) onClose();
   };
 
   if (!visible) return null;
 
+  const sheetBg = isDark ? '#111214' : '#F5F5F7';
+  const cardBg = theme.surface;
+  const cardBorder = theme.border;
+  const currencySymbol = getCurrencySymbol(selectedCurrency);
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.container, { backgroundColor: theme.background }]}>
-        {/* Navigation Bar */}
+      <KeyboardAvoidingView
+        style={[styles.container, { backgroundColor: sheetBg }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        {/* Drag Handle */}
+        <View style={styles.handleWrap}>
+          <View style={[styles.dragHandle, { backgroundColor: isDark ? '#3A3C44' : '#CBD5E1' }]} />
+        </View>
+
+        {/* Sheet Top Bar */}
         <View style={styles.topBar}>
-          <TouchableOpacity
-            style={[
-              styles.backBtn,
-              {
-                backgroundColor: theme.surface,
-                borderColor: isDark ? theme.border : '#121715',
-              },
-            ]}
-            onPress={() => (step === 2 ? setStep(1) : onClose())}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="chevron-back" size={20} color={isDark ? '#FFFFFF' : '#121715'} />
+          <TouchableOpacity onPress={onClose} activeOpacity={0.7} style={styles.topAction}>
+            <Text style={[styles.cancelText, { color: theme.textMuted }]}>Cancel</Text>
           </TouchableOpacity>
 
-          <View style={styles.topBarCenter}>
-            <View style={[styles.stepIndicatorPill, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(18, 23, 21, 0.06)', borderColor: isDark ? '#D9F15D' : '#121715' }]}>
-              <Text style={[styles.stepIndicatorText, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                {step === 1 ? 'STEP 1 OF 2' : 'STEP 2 OF 2'}
-              </Text>
-            </View>
-          </View>
+          <Text style={[styles.topTitle, { color: theme.text }]}>
+            {isEditMode ? 'Edit item' : 'New item'}
+          </Text>
 
           <TouchableOpacity
-            style={[
-              styles.closeBtn,
-              {
-                backgroundColor: theme.surface,
-                borderColor: isDark ? theme.border : '#121715',
-              },
-            ]}
-            onPress={onClose}
+            onPress={handleSave}
+            disabled={isSaving}
             activeOpacity={0.7}
+            style={[styles.topAction, { alignItems: 'flex-end' }]}
           >
-            <Ionicons name="close" size={18} color={isDark ? '#FFFFFF' : '#121715'} />
+            <Text style={[styles.saveTopText, { color: theme.text, opacity: isSaving ? 0.5 : 1 }]}>
+              Save
+            </Text>
           </TouchableOpacity>
         </View>
 
-        {step === 1 ? (
-          /* STEP 1: Give it a home. */
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            <View style={styles.introBlock}>
-              <View style={[styles.eyebrowChip, { backgroundColor: isDark ? '#1C2622' : '#FFFFFF', borderColor: isDark ? '#2E3D36' : '#121715' }]}>
-                <Text style={[styles.introEyebrow, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                  WHAT ARE WE ORGANISING?
-                </Text>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* AI auto extract details */}
+          {!isEditMode && (
+            <>
+              <Text style={[styles.sectionEyebrow, { color: theme.textMuted }]}>
+                AI auto extract details
+              </Text>
+              <TouchableOpacity
+                style={[styles.extractCard, { backgroundColor: cardBg, borderColor: cardBorder }]}
+                onPress={handleAttachReceipt}
+                activeOpacity={0.8}
+              >
+                <View style={[styles.extractIconBox, { backgroundColor: isDark ? '#24262B' : '#ECEEF2' }]}>
+                  <Ionicons name="share-outline" size={18} color={theme.text} />
+                </View>
+                <View style={styles.extractTextCol}>
+                  <Text style={[styles.extractTitle, { color: theme.text }]}>
+                    Attach receipt or policy
+                  </Text>
+                  <Text style={[styles.extractSubtitle, { color: theme.textMuted }]}>
+                    PDF, PNG or JPG · details are read for you
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+              </TouchableOpacity>
+
+              <View style={styles.orRow}>
+                <View style={[styles.orLine, { backgroundColor: theme.divider }]} />
+                <Text style={[styles.orText, { color: theme.textMuted }]}>or</Text>
+                <View style={[styles.orLine, { backgroundColor: theme.divider }]} />
               </View>
-              <Text style={[styles.introHeadline, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                Give it a home<Text style={{ color: '#1658F4' }}>.</Text>
-              </Text>
-              <Text style={[styles.introSubtitle, { color: isDark ? '#C7D6D3' : '#22312D' }]}>
-                Choose a category to set up notifications, schedules, and active coverage.
-              </Text>
+            </>
+          )}
+
+          {/* Fill in manually */}
+          <Text style={[styles.sectionEyebrow, { color: theme.textMuted }]}>
+            Fill in manually
+          </Text>
+
+          <View style={[styles.formCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            {/* Row 1: Name + Live Brand Logo Preview */}
+            <View style={styles.formRow}>
+              <View style={styles.nameLabelWrap}>
+                <BrandLogo
+                  title={name || selectedCat.label}
+                  type={selectedCat.id}
+                  logoUrl={resolvedBrand.brandLogoUrl}
+                  domain={resolvedBrand.brandDomain}
+                  loading={brandLoading}
+                  size={30}
+                  borderRadius={8}
+                />
+                <View>
+                  <Text style={[styles.rowLabel, { color: theme.text }]}>Name</Text>
+                  {Boolean(resolvedBrand.brandDomain) && (
+                    <Text style={[styles.brandHint, { color: theme.textMuted }]} numberOfLines={1}>
+                      {resolvedBrand.brandName || resolvedBrand.brandDomain}
+                    </Text>
+                  )}
+                </View>
+              </View>
+              <TextInput
+                style={[styles.rowInput, { color: theme.text }]}
+                value={name}
+                onChangeText={setName}
+                placeholder="e.g. Amazon Prime"
+                placeholderTextColor={theme.textMuted}
+                textAlign="right"
+              />
             </View>
 
-            {/* Category Cards - Modern Brutalist Cards */}
-            <View style={styles.categoryList}>
-              {CATEGORIES.map((cat) => {
-                const shapeStyle =
-                  cat.shape === 'circle'
-                    ? { borderRadius: 21 }
-                    : cat.shape === 'leaf'
-                    ? {
-                        borderTopLeftRadius: 14,
-                        borderBottomRightRadius: 14,
-                        borderTopRightRadius: 4,
-                        borderBottomLeftRadius: 4,
-                      }
-                    : { borderRadius: 12 };
+            {/* Row 2: Amount */}
+            <View style={[styles.formRow, { borderTopWidth: 1, borderTopColor: theme.divider }]}>
+              <Text style={[styles.rowLabel, { color: theme.text }]}>Amount</Text>
+              <View style={styles.amountRight}>
+                <TouchableOpacity
+                  style={[styles.currencyPill, { backgroundColor: isDark ? '#24262B' : '#ECEEF2' }]}
+                  onPress={() => setCurrencyPickerVisible(true)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={[styles.currencySymbolText, { color: theme.text }]}>
+                    {currencySymbol}
+                  </Text>
+                </TouchableOpacity>
+                <TextInput
+                  style={[styles.amountInput, { color: theme.text }]}
+                  value={price}
+                  onChangeText={setPrice}
+                  placeholder="0.00"
+                  placeholderTextColor={theme.textMuted}
+                  keyboardType="decimal-pad"
+                  textAlign="right"
+                />
+              </View>
+            </View>
 
+            {/* Row 3: Category */}
+            <TouchableOpacity
+              style={[styles.formRow, { borderTopWidth: 1, borderTopColor: theme.divider }]}
+              onPress={() => setCategoryPickerVisible(true)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.rowLabel, { color: theme.text }]}>Category</Text>
+              <View style={styles.rowValueWrap}>
+                <Text style={[styles.rowValueText, { color: theme.textSecondary }]}>
+                  {selectedCat.label}
+                </Text>
+                <Ionicons name="chevron-forward" size={15} color={theme.textMuted} />
+              </View>
+            </TouchableOpacity>
+
+            {/* Row 4: Repeats */}
+            <TouchableOpacity
+              style={[styles.formRow, { borderTopWidth: 1, borderTopColor: theme.divider }]}
+              onPress={() => setCyclePickerVisible(true)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.rowLabel, { color: theme.text }]}>Repeats</Text>
+              <View style={styles.rowValueWrap}>
+                <Text style={[styles.rowValueText, { color: theme.textSecondary }]}>
+                  {cycle}
+                </Text>
+                <Ionicons name="chevron-forward" size={15} color={theme.textMuted} />
+              </View>
+            </TouchableOpacity>
+
+            {/* Row 5: Next payment */}
+            <TouchableOpacity
+              style={[styles.formRow, { borderTopWidth: 1, borderTopColor: theme.divider }]}
+              onPress={() => setDatePickerVisible(true)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.rowLabel, { color: theme.text }]}>Next payment</Text>
+              <View style={styles.rowValueWrap}>
+                <Text style={[styles.rowValueText, { color: theme.textSecondary }]}>
+                  {formattedNextDate}
+                </Text>
+                <Ionicons name="chevron-forward" size={15} color={theme.textMuted} />
+              </View>
+            </TouchableOpacity>
+          </View>
+
+          {/* Reminders */}
+          <Text style={[styles.sectionEyebrow, { color: theme.textMuted }]}>Reminders</Text>
+          <View style={[styles.remindersCard, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.remindHeaderRow}>
+              <Text style={[styles.remindTitle, { color: theme.text }]}>Remind me</Text>
+              <Switch
+                value={remindMe}
+                onValueChange={setRemindMe}
+                trackColor={{ false: isDark ? '#2E3038' : '#CBD5E1', true: '#FF6B2C' }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            {remindMe && (
+              <View style={styles.chipsWrap}>
+                {REMINDER_OPTIONS.map((opt) => {
+                  const selected = selectedReminders.includes(opt.id);
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[
+                        styles.reminderChip,
+                        selected
+                          ? {
+                              backgroundColor: isDark ? '#FFFFFF' : '#121316',
+                              borderColor: isDark ? '#FFFFFF' : '#121316',
+                            }
+                          : {
+                              backgroundColor: 'transparent',
+                              borderColor: cardBorder,
+                            },
+                      ]}
+                      onPress={() => toggleReminderChip(opt.id)}
+                      activeOpacity={0.75}
+                    >
+                      <Text
+                        style={[
+                          styles.reminderChipText,
+                          {
+                            color: selected
+                              ? isDark
+                                ? '#121214'
+                                : '#FFFFFF'
+                              : theme.textMuted,
+                            fontWeight: selected ? '600' : '500',
+                          },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+
+          {/* Bottom Save Button */}
+          <TouchableOpacity
+            style={[
+              styles.bottomSaveBtn,
+              {
+                backgroundColor: isDark ? '#1D1E23' : '#121316',
+                borderColor: cardBorder,
+                opacity: isSaving ? 0.6 : 1,
+              },
+            ]}
+            onPress={handleSave}
+            disabled={isSaving}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.bottomSaveText}>
+              {isSaving ? 'Saving...' : isEditMode ? 'Save changes' : 'Save item'}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={{ height: 40 }} />
+        </ScrollView>
+
+        {/* Category Picker Sheet */}
+        <Modal
+          visible={categoryPickerVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setCategoryPickerVisible(false)}
+        >
+          <Pressable style={styles.pickerOverlay} onPress={() => setCategoryPickerVisible(false)}>
+            <View style={[styles.pickerSheet, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+              <Text style={[styles.pickerTitle, { color: theme.text }]}>Category</Text>
+              {CATEGORIES.map((cat, idx) => {
+                const active = selectedCat.id === cat.id;
                 return (
                   <TouchableOpacity
                     key={cat.id}
                     style={[
-                      styles.catCard,
-                      {
-                        backgroundColor: theme.surface,
-                        borderColor: isDark ? theme.border : '#121715',
-                      },
+                      styles.pickerRow,
+                      idx > 0 && { borderTopWidth: 1, borderTopColor: theme.divider },
                     ]}
-                    onPress={() => handleSelectCategory(cat)}
-                    activeOpacity={0.7}
+                    onPress={() => {
+                      setSelectedCat(cat);
+                      if (!isEditMode) setCycle(cat.defaultCycle);
+                      setCategoryPickerVisible(false);
+                    }}
                   >
-                    <View style={[styles.catIconWrap, { backgroundColor: cat.bgColor }, shapeStyle]}>
-                      <Ionicons name={cat.icon} size={20} color={cat.color} />
-                    </View>
-                    <View style={styles.catTextCol}>
-                      <Text style={[styles.catLabel, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                        {cat.label}
-                      </Text>
-                      <Text style={[styles.catNote, { color: isDark ? '#C7D6D3' : '#23322E' }]}>
-                        {cat.note}
-                      </Text>
-                    </View>
-                    <View style={[styles.catChevronBox, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.12)' : 'rgba(18, 23, 21, 0.05)', borderColor: isDark ? '#D9F15D' : '#121715' }]}>
-                      <Ionicons name="chevron-forward" size={16} color={isDark ? '#D9F15D' : '#121715'} />
-                    </View>
+                    <Text style={[styles.pickerRowText, { color: active ? '#FF6B2C' : theme.text }]}>
+                      {cat.label}
+                    </Text>
+                    {active && <Ionicons name="checkmark" size={18} color="#FF6B2C" />}
                   </TouchableOpacity>
                 );
               })}
             </View>
+          </Pressable>
+        </Modal>
 
-            {/* Scan a Document Banner - Brutalist */}
-            <View style={[styles.scanCard, { backgroundColor: isDark ? '#1C2420' : '#FFFDF2', borderColor: isDark ? '#2E3531' : '#121715' }]}>
-              <View style={[styles.scanIconWrap, { backgroundColor: '#F59E0B' }]}>
-                <Ionicons name="camera-outline" size={20} color="#121715" />
-              </View>
-              <View style={styles.scanTextCol}>
-                <Text style={[styles.scanTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                  Scan a document
-                </Text>
-                <Text style={[styles.scanSubtitle, { color: isDark ? '#C7D6D3' : '#22312D' }]}>
-                  We’ll extract prices, renewal dates & provider details
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={[styles.scanBtn, { backgroundColor: '#121715', borderColor: '#121715' }]}
-                onPress={() => Alert.alert('Document Scanner', 'Point your camera at a receipt or contract.')}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.scanBtnText}>Scan</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={{ height: 40 }} />
-          </ScrollView>
-        ) : (
-          /* STEP 2: Let's add the essentials. */
-          <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            {/* Enhanced Hero Card - Brutalist Signature Dark Gradient */}
-            <LinearGradient
-              colors={['#1F343B', '#131F23']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[
-                styles.formHeroCard,
-                { borderColor: isDark ? '#2E4952' : '#121715' },
-              ]}
-            >
-              <View style={styles.heroTopTagRow}>
-                <View style={styles.heroPillBadge}>
-                  <View style={[styles.heroPulseDot, { backgroundColor: selectedCat.color }]} />
-                  <Text style={styles.heroSubTag}>
-                    {selectedCat.label.toUpperCase()} VAULT
-                  </Text>
-                </View>
-                <View style={styles.heroCycleChip}>
-                  <Text style={styles.heroCycleChipText}>{cycle.toUpperCase()}</Text>
-                </View>
-              </View>
-
-              <View style={styles.heroMainRow}>
-                <View style={[styles.heroIconBox, { backgroundColor: selectedCat.bgColor }]}>
-                  <Ionicons name={selectedCat.icon} size={24} color={selectedCat.color} />
-                </View>
-                <View style={styles.heroTextCol}>
-                  <Text style={styles.heroTitle}>
-                    Let’s add the essentials.
-                  </Text>
-                  <Text style={styles.heroSubtitle}>
-                    Configure name, billing frequency & dates
-                  </Text>
-                </View>
-              </View>
-            </LinearGradient>
-
-            {/* Input Form Fields with Solid Brutalist Containers */}
-            <View style={styles.formContainer}>
-              {/* Name */}
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.fieldLabel, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                  ITEM NAME <Text style={{ color: '#E96140' }}>*</Text>
-                </Text>
-                <View style={[styles.inputBox, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
-                  <Ionicons name="create-outline" size={18} color={isDark ? '#D9F15D' : '#121715'} style={styles.inputPrefixIcon} />
-                  <TextInput
-                    style={[styles.textInput, { color: isDark ? '#FFFFFF' : '#121715' }]}
-                    placeholder={selectedCat.id === 'subscription' ? 'e.g. Netflix, Spotify' : 'e.g. Electricity, Home Insurance'}
-                    placeholderTextColor={isDark ? '#6A7874' : '#94A3B8'}
-                    value={name}
-                    onChangeText={setName}
-                  />
-                </View>
-              </View>
-
-              {/* Price / Amount */}
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.fieldLabel, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                  PRICE / AMOUNT <Text style={{ color: '#E96140' }}>*</Text>
-                </Text>
-                <View style={[styles.inputBox, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
+        {/* Repeats Picker Sheet */}
+        <Modal
+          visible={cyclePickerVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setCyclePickerVisible(false)}
+        >
+          <Pressable style={styles.pickerOverlay} onPress={() => setCyclePickerVisible(false)}>
+            <View style={[styles.pickerSheet, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+              <Text style={[styles.pickerTitle, { color: theme.text }]}>Repeats</Text>
+              {CYCLES.map((c, idx) => {
+                const active = cycle === c;
+                return (
                   <TouchableOpacity
-                    style={[styles.currencyBox, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(18, 23, 21, 0.08)' }]}
-                    onPress={() => setCurrencyPickerVisible(true)}
-                    activeOpacity={0.7}
-                    accessibilityLabel="Select currency"
+                    key={c}
+                    style={[
+                      styles.pickerRow,
+                      idx > 0 && { borderTopWidth: 1, borderTopColor: theme.divider },
+                    ]}
+                    onPress={() => {
+                      setCycle(c);
+                      setCyclePickerVisible(false);
+                    }}
                   >
-                    <Text style={[styles.currencySymbol, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                      {getCurrencySymbol(selectedCurrency)}
+                    <Text style={[styles.pickerRowText, { color: active ? '#FF6B2C' : theme.text }]}>
+                      {c}
                     </Text>
+                    {active && <Ionicons name="checkmark" size={18} color="#FF6B2C" />}
                   </TouchableOpacity>
-                  <TextInput
-                    style={[styles.textInput, { color: isDark ? '#FFFFFF' : '#121715' }]}
-                    placeholder="0.00"
-                    placeholderTextColor={isDark ? '#6A7874' : '#94A3B8'}
-                    keyboardType="decimal-pad"
-                    value={price}
-                    onChangeText={setPrice}
-                  />
-                  <TouchableOpacity
-                    style={[styles.currencyTogglePill, { backgroundColor: isDark ? '#1C2622' : '#EEF0EC', borderColor: isDark ? '#2E3D36' : '#121715' }]}
-                    onPress={() => setCurrencyPickerVisible(true)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.currencyCode, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                      {selectedCurrency} ▾
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              {/* Billing Cycle / Recurrence */}
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.fieldLabel, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                  RECURRENCE / BILLING CYCLE <Text style={{ color: '#E96140' }}>*</Text>
-                </Text>
-                <View style={styles.cycleChipsRow}>
-                  {['One-time', 'Daily', 'Weekly', 'Monthly', 'Yearly'].map((c) => {
-                    const isSel = cycle.toLowerCase().replace('-', '_') === c.toLowerCase().replace('-', '_');
-                    return (
-                      <TouchableOpacity
-                        key={c}
-                        style={[
-                          styles.cycleChip,
-                          isSel
-                            ? [styles.cycleChipActive, { backgroundColor: isDark ? '#D9F15D' : '#121715' }]
-                            : { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' },
-                        ]}
-                        onPress={() => setCycle(c)}
-                        activeOpacity={0.7}
-                      >
-                        <Text
-                          style={[
-                            styles.cycleChipText,
-                            { color: isSel ? (isDark ? '#121715' : '#FFFFFF') : (isDark ? '#FFFFFF' : '#121715') },
-                          ]}
-                        >
-                          {c}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Next Payment Date - In-App Custom Calendar Modal Picker */}
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.fieldLabel, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                  NEXT PAYMENT DATE
-                </Text>
-                <TouchableOpacity
-                  style={[styles.inputBox, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}
-                  onPress={() => setDatePickerVisible(true)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="calendar-outline" size={18} color={isDark ? '#D9F15D' : '#121715'} style={styles.inputPrefixIcon} />
-                  <Text style={[styles.pickerValue, { flex: 1, color: isDark ? '#FFFFFF' : '#121715' }]}>
-                    {formattedNextDate}
-                  </Text>
-                  <Ionicons name="chevron-down" size={16} color={isDark ? '#D9F15D' : '#121715'} />
-                </TouchableOpacity>
-                {/* Date Quick Presets */}
-                <View style={styles.datePresetRow}>
-                  {[
-                    { label: 'Today', date: todayCivil() },
-                    { label: 'Tomorrow', date: addDays(todayCivil(), 1) },
-                    { label: '+7 Days', date: addDays(todayCivil(), 7) },
-                    { label: '+30 Days', date: addDays(todayCivil(), 30) },
-                  ].map((p) => {
-                    const isSelected = nextDate === p.date;
-                    return (
-                      <TouchableOpacity
-                        key={p.label}
-                        style={[
-                          styles.datePresetChip,
-                          {
-                            backgroundColor: isSelected
-                              ? (isDark ? '#D9F15D' : '#121715')
-                              : theme.surface,
-                            borderColor: isSelected
-                              ? (isDark ? '#D9F15D' : '#121715')
-                              : isDark ? theme.border : '#121715',
-                          },
-                        ]}
-                        onPress={() => setNextDate(p.date)}
-                        activeOpacity={0.7}
-                      >
-                        <Text
-                          style={[
-                            styles.datePresetText,
-                            {
-                              color: isSelected
-                                ? (isDark ? '#121715' : '#FFFFFF')
-                                : (isDark ? '#FFFFFF' : '#121715'),
-                            },
-                          ]}
-                        >
-                          {p.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Notes */}
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.fieldLabel, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                  NOTES & IDENTIFIERS
-                </Text>
-                <View style={[styles.inputBox, styles.notesBox, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
-                  <TextInput
-                    style={[styles.textInput, styles.notesInput, { color: isDark ? '#FFFFFF' : '#121715' }]}
-                    placeholder="Account number, renewal terms, cancel URL…"
-                    placeholderTextColor={isDark ? '#6A7874' : '#94A3B8'}
-                    multiline
-                    value={notes}
-                    onChangeText={setNotes}
-                  />
-                </View>
-              </View>
-
-              {/* Add Attachment Brutalist Box */}
-              <TouchableOpacity
-                style={[styles.uploadBox, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}
-                onPress={() => Alert.alert('Attachment', 'Select receipt, PDF, or invoice image.')}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.uploadIconCircle, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(18, 23, 21, 0.08)' }]}>
-                  <Ionicons name="attach" size={20} color={isDark ? '#D9F15D' : '#121715'} />
-                </View>
-                <View style={styles.uploadTextCol}>
-                  <Text style={[styles.uploadTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                    Attach Receipt or Policy
-                  </Text>
-                  <Text style={[styles.uploadSubtitle, { color: isDark ? '#C7D6D3' : '#23322E' }]}>
-                    PDF, PNG, JPG (Encrypted locally)
-                  </Text>
-                </View>
-                <Ionicons name="cloud-upload-outline" size={20} color={isDark ? '#D9F15D' : '#121715'} />
-              </TouchableOpacity>
-
-              {/* Smart Reminders Brutalist Card */}
-              <View style={[styles.reminderCard, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
-                <View style={[styles.reminderIconCircle, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(16, 185, 129, 0.12)' }]}>
-                  <Ionicons name="notifications" size={20} color={isDark ? '#D9F15D' : '#10B981'} />
-                </View>
-                <View style={styles.reminderTextCol}>
-                  <Text style={[styles.reminderTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                    Smart Auto-Reminders
-                  </Text>
-                  <Text style={[styles.reminderSubtitle, { color: isDark ? '#C7D6D3' : '#23322E' }]}>
-                    LifeOS alerts you 48 hours and 1 week ahead
-                  </Text>
-                </View>
-                <Switch
-                  value={smartReminders}
-                  onValueChange={setSmartReminders}
-                  trackColor={{ false: theme.line, true: '#10B981' }}
-                  thumbColor="#FFFFFF"
-                />
-              </View>
-
-              {/* Signature Brutalist Save Button */}
-              <TouchableOpacity
-                style={[styles.saveButton, { backgroundColor: '#D9F15D', borderColor: isDark ? '#D9F15D' : '#121715' }]}
-                onPress={handleSave}
-                disabled={isSaving}
-                activeOpacity={0.85}
-              >
-                <Ionicons name="checkmark-sharp" size={20} color="#121715" style={{ marginRight: 6 }} />
-                <Text style={styles.saveButtonText}>
-                  {isSaving ? 'SAVING...' : `SAVE ${selectedCat.label.toUpperCase()}`}
-                </Text>
-                <Ionicons name="arrow-forward" size={18} color="#121715" style={{ marginLeft: 6 }} />
-              </TouchableOpacity>
+                );
+              })}
             </View>
+          </Pressable>
+        </Modal>
 
-            <View style={{ height: 40 }} />
-          </ScrollView>
-        )}
-      </View>
+        <CustomDatePickerModal
+          visible={datePickerVisible}
+          value={nextDate}
+          isDark={isDark}
+          title="Next payment"
+          onConfirm={(d) => {
+            setNextDate(d);
+            setDatePickerVisible(false);
+          }}
+          onClose={() => setDatePickerVisible(false)}
+        />
 
-      {/* Interactive Custom Date Picker Modal */}
-      <CustomDatePickerModal
-        visible={datePickerVisible}
-        value={nextDate}
-        onConfirm={(d) => setNextDate(d)}
-        onClose={() => setDatePickerVisible(false)}
-        isDark={isDark}
-      />
+        <CurrencyPickerModal
+          visible={currencyPickerVisible}
+          selectedCurrency={selectedCurrency}
+          isDark={isDark}
+          onSelect={(c) => setSelectedCurrency(c)}
+          onClose={() => setCurrencyPickerVisible(false)}
+        />
 
-      {/* Multi-Currency Selector Modal */}
-      <CurrencyPickerModal
-        visible={currencyPickerVisible}
-        selectedCurrency={selectedCurrency}
-        onSelect={(c) => setSelectedCurrency(c)}
-        onClose={() => setCurrencyPickerVisible(false)}
-        isDark={isDark}
-      />
-
-      {/* Save Success Celebration Overlay */}
-      <SaveSuccessModal
-        visible={successVisible}
-        title="Added to your LifeOS"
-        subtitle="We’ll keep an eye on it."
-        onComplete={handleSuccessFinished}
-      />
+        <SaveSuccessModal
+          visible={successVisible}
+          title={isEditMode ? 'Updated in DueQu' : 'Added to DueQu'}
+          subtitle="We'll keep track of your upcoming dues."
+          onComplete={handleSuccessFinished}
+        />
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -617,454 +653,224 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  handleWrap: {
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 4,
+  },
+  dragHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+  },
   topBar: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
+  topAction: {
+    minWidth: 64,
   },
-  topBarCenter: {
-    alignItems: 'center',
+  cancelText: {
+    fontSize: 15.5,
+    fontWeight: '400',
   },
-  stepIndicatorPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1,
+  topTitle: {
+    fontSize: 16.5,
+    fontWeight: '700',
   },
-  stepIndicatorText: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
+  saveTopText: {
+    fontSize: 15.5,
+    fontWeight: '600',
   },
   scrollContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 8,
   },
-  introBlock: {
-    marginBottom: 20,
-  },
-  eyebrowChip: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1.5,
+  sectionEyebrow: {
+    fontSize: 12.5,
+    fontWeight: '500',
     marginBottom: 8,
+    marginLeft: 2,
   },
-  introEyebrow: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-  },
-  introHeadline: {
-    fontSize: 32,
-    fontWeight: '900',
-    letterSpacing: -0.8,
-    marginBottom: 6,
-  },
-  introSubtitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    lineHeight: 20,
-  },
-  categoryList: {
-    gap: 10,
-  },
-  catCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  extractCard: {
+    borderRadius: 18,
+    borderWidth: 1,
     padding: 14,
-    borderRadius: 18,
-    borderWidth: 2,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  catIconWrap: {
-    width: 44,
-    height: 44,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  catTextCol: {
-    flex: 1,
-  },
-  catLabel: {
-    fontSize: 16,
-    fontWeight: '900',
-    letterSpacing: -0.2,
-    marginBottom: 2,
-  },
-  catNote: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  catChevronBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scanCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    borderRadius: 18,
-    borderWidth: 2,
-    marginTop: 18,
     gap: 12,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
   },
-  scanIconWrap: {
+  extractIconBox: {
     width: 40,
     height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scanTextCol: {
-    flex: 1,
-  },
-  scanTitle: {
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  scanSubtitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  scanBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
     borderRadius: 10,
-    borderWidth: 1.5,
-  },
-  scanBtnText: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
-  },
-  formHeroCard: {
-    borderRadius: 22,
-    borderWidth: 2,
-    padding: 18,
-    marginBottom: 20,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 14,
-    elevation: 5,
-  },
-  heroTopTagRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  heroPillBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(217, 241, 93, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    gap: 6,
-  },
-  heroPulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  heroSubTag: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1,
-    color: '#D9F15D',
-  },
-  heroCycleChip: {
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  heroCycleChipText: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-    color: '#FFFFFF',
-  },
-  heroMainRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  heroIconBox: {
-    width: 50,
-    height: 50,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroTextCol: {
+  extractTextCol: {
     flex: 1,
   },
-  heroTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-    color: '#FFFFFF',
+  extractTitle: {
+    fontSize: 14.5,
+    fontWeight: '600',
     marginBottom: 2,
   },
-  heroSubtitle: {
+  extractSubtitle: {
     fontSize: 12,
-    fontWeight: '700',
-    color: 'rgba(255, 255, 255, 0.75)',
+    fontWeight: '400',
   },
-  formContainer: {
-    gap: 16,
-  },
-  fieldGroup: {
-    gap: 6,
-  },
-  fieldLabel: {
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-  },
-  inputBox: {
-    height: 52,
-    borderRadius: 14,
-    borderWidth: 2,
-    paddingHorizontal: 14,
+  orRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    gap: 12,
+    marginVertical: 18,
   },
-  inputPrefixIcon: {
-    marginRight: 10,
-  },
-  textInput: {
+  orLine: {
     flex: 1,
-    fontSize: 15,
-    fontWeight: '800',
-    paddingVertical: 0,
+    height: 1,
   },
-  currencyBox: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginRight: 10,
+  orText: {
+    fontSize: 12.5,
+    fontWeight: '500',
   },
-  currencySymbol: {
-    fontSize: 14,
-    fontWeight: '900',
+  formCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+    marginBottom: 20,
   },
-  currencyCode: {
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-    marginLeft: 6,
-  },
-  cycleChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  cycleChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1.5,
-  },
-  cycleChipActive: {
-    borderColor: '#121715',
-  },
-  cycleChipText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  pickerValue: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  chipPill: {
+  formRow: {
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  chipPillText: {
-    fontSize: 10,
-    fontWeight: '900',
-  },
-  dateBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  dateBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-  },
-  notesBox: {
-    height: 'auto',
-    minHeight: 74,
-    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  notesInput: {
-    height: 54,
-    textAlignVertical: 'top',
-  },
-  uploadBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 16,
-    borderWidth: 2,
-    padding: 14,
-    gap: 12,
-    marginVertical: 4,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  uploadIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  uploadTextCol: {
-    flex: 1,
-  },
-  uploadTitle: {
-    fontSize: 14,
-    fontWeight: '900',
-    marginBottom: 2,
-  },
-  uploadSubtitle: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  reminderCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 2,
-    gap: 12,
-    marginVertical: 4,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  reminderIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reminderTextCol: {
-    flex: 1,
-  },
-  reminderTitle: {
-    fontSize: 14,
-    fontWeight: '900',
-    marginBottom: 2,
-  },
-  reminderSubtitle: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  saveButton: {
-    height: 56,
-    borderRadius: 16,
-    borderWidth: 2.5,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 16,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  saveButtonText: {
-    color: '#121715',
+  rowLabel: {
     fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: 1,
+    fontWeight: '400',
   },
-  currencyTogglePill: {
+  nameLabelWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  brandHint: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  rowInput: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    marginLeft: 16,
+    paddingVertical: 0,
+  },
+  amountRight: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    marginLeft: 16,
+  },
+  currencyPill: {
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
-    borderWidth: 1,
-    marginLeft: 6,
-  },
-  datePresetRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 6,
-    flexWrap: 'wrap',
-  },
-  datePresetChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
     borderRadius: 8,
-    borderWidth: 1.5,
   },
-  datePresetText: {
-    fontSize: 11,
-    fontWeight: '800',
+  currencySymbolText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  amountInput: {
+    minWidth: 80,
+    fontSize: 15.5,
+    fontWeight: '600',
+    paddingVertical: 0,
+  },
+  rowValueWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rowValueText: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  remindersCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 22,
+  },
+  remindHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  remindTitle: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  chipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 14,
+  },
+  reminderChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  reminderChipText: {
+    fontSize: 13,
+  },
+  bottomSaveBtn: {
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomSaveText: {
+    color: '#FFFFFF',
+    fontSize: 15.5,
+    fontWeight: '600',
+  },
+  pickerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+  },
+  pickerSheet: {
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
+    paddingTop: 14,
+  },
+  pickerTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    paddingHorizontal: 18,
+    paddingBottom: 10,
+  },
+  pickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+  },
+  pickerRowText: {
+    fontSize: 15,
+    fontWeight: '500',
   },
 });

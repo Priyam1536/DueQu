@@ -38,26 +38,21 @@ export default function AppHeader({
           )}
         </View>
       ) : (
-        /* LifeOS Brand Mark - "LIFE OS" with one space, version indicator, search & notification actions */
+        /* DueQu Brand Mark */
         <View style={styles.brandContainer}>
           <View
             style={[
               styles.brandBadge,
               {
-                backgroundColor: isDark ? '#14272B' : '#0B292F',
-                borderColor: isDark ? '#D9F15D' : '#121715',
+                backgroundColor: isDark ? '#17181B' : '#121316',
+                borderColor: isDark ? 'rgba(255,255,255,0.12)' : '#121316',
               },
             ]}
           >
             <Text style={styles.brandText}>
-              <Text style={styles.brandTextWhite}>LIFE</Text>
-              <Text style={styles.brandSpace}> </Text>
-              <Text style={styles.brandTextAccent}>OS</Text>
+              <Text style={styles.brandTextWhite}>DUE</Text>
+              <Text style={[styles.brandTextAccent, { color: '#FF6B2C' }]}>QU</Text>
             </Text>
-          </View>
-          <View style={[styles.statusTagPill, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(16, 185, 129, 0.15)', borderColor: isDark ? '#D9F15D' : '#10B981' }]}>
-            <View style={[styles.livePulseDot, { backgroundColor: isDark ? '#D9F15D' : '#10B981' }]} />
-            <Text style={[styles.statusTagText, { color: isDark ? '#D9F15D' : '#0E5C48' }]}>v2.4</Text>
           </View>
         </View>
       )}

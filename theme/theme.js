@@ -13,24 +13,24 @@ export const lightTheme = {
   textSecondary: colors.light.textSecondary,
   textMuted: colors.light.textMuted,
 
-  primary: colors.cobalt,
-  primaryDark: colors.cobaltDark,
-  primarySoft: colors.cobaltSoft,
+  primary: colors.coral,
+  primaryDark: colors.coralDark,
+  primarySoft: colors.coralSoft,
 
-  accent: colors.lime,
-  accentDark: colors.limeDark,
-  accentText: colors.limeText,
+  accent: colors.coral,
+  accentDark: colors.coralDark,
+  accentText: '#121214',
 
   border: colors.light.border,
   borderSubtle: colors.light.borderSubtle,
   line: colors.light.line,
   divider: colors.light.divider,
 
-  danger: colors.category.warranty,
-  warning: colors.category.bill,
-  success: colors.category.subscription,
+  danger: '#FF6B2C',
+  warning: '#F59E0B',
+  success: '#34C77B',
+  indigo: '#7C6BF2',
 
-  // Plain solid navigation (no glassmorphism)
   navBackground: colors.light.navBg,
   navBorder: colors.light.navBorder,
   shadow: colors.light.shadow,
@@ -58,24 +58,24 @@ export const darkTheme = {
   textSecondary: colors.dark.textSecondary,
   textMuted: colors.dark.textMuted,
 
-  primary: colors.cobalt,
-  primaryDark: colors.cobaltDark,
-  primarySoft: colors.cobaltSoft,
+  primary: colors.coral,
+  primaryDark: colors.coralDark,
+  primarySoft: colors.coralSoft,
 
-  accent: colors.lime,
-  accentDark: colors.limeDark,
-  accentText: colors.limeText,
+  accent: colors.coral,
+  accentDark: colors.coralDark,
+  accentText: '#121214',
 
   border: colors.dark.border,
   borderSubtle: colors.dark.borderSubtle,
   line: colors.dark.line,
   divider: colors.dark.divider,
 
-  danger: colors.category.warranty,
-  warning: colors.category.bill,
-  success: colors.category.subscription,
+  danger: '#FF6B2C',
+  warning: '#F59E0B',
+  success: '#34C77B',
+  indigo: '#7C6BF2',
 
-  // Plain solid navigation (no glassmorphism)
   navBackground: colors.dark.navBg,
   navBorder: colors.dark.navBorder,
   shadow: colors.dark.shadow,

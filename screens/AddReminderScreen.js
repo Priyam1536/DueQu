@@ -144,7 +144,7 @@ export default function AddReminderScreen({ onBack, onDone }) {
         });
       }
 
-      Alert.alert('Reminder Saved', 'LifeOS will notify you ahead of time.', [
+      Alert.alert('Reminder Saved', 'DueQu will notify you ahead of time.', [
         {
           text: 'Done',
           onPress: () => {

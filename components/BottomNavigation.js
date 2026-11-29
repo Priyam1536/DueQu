@@ -19,13 +19,11 @@ export default function BottomNavigation({
   const activeTab = active || current || 'home';
   const handleNav = go || setScreen || (() => {});
 
-  // Two destinations on the left
   const leftTabs = [
     { id: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
     { id: 'items', label: 'Items', icon: 'layers-outline', activeIcon: 'layers' },
   ];
 
-  // Two destinations on the right (Insights removed from bar, accessed via Compact Overview)
   const rightTabs = [
     { id: 'calendar', label: 'Calendar', icon: 'calendar-outline', activeIcon: 'calendar' },
     { id: 'space', label: 'My Space', icon: 'person-outline', activeIcon: 'person' },
@@ -37,19 +35,13 @@ export default function BottomNavigation({
       (tab.id === 'space' && (activeTab === 'profile' || activeTab === 'settings')) ||
       (tab.id === 'calendar' && activeTab === 'timeline');
 
+    const activeColor = '#FF6B2C';
+    const inactiveColor = isDark ? '#8E929B' : '#7E828C';
+
     return (
       <TouchableOpacity
         key={tab.id}
-        style={[
-          styles.tabItem,
-          isActive && [
-            styles.activeTabBox,
-            {
-              borderColor: isDark ? '#D9F15D' : '#121715',
-              backgroundColor: isDark ? 'rgba(217, 241, 93, 0.14)' : '#FFFFFF',
-            },
-          ],
-        ]}
+        style={styles.tabItem}
         onPress={() => handleNav(tab.id)}
         activeOpacity={0.7}
         accessibilityRole="tab"
@@ -57,15 +49,15 @@ export default function BottomNavigation({
       >
         <Ionicons
           name={isActive ? tab.activeIcon : tab.icon}
-          size={20}
-          color={isActive ? (isDark ? '#D9F15D' : '#121715') : (isDark ? '#8E9F9A' : '#374843')}
+          size={21}
+          color={isActive ? activeColor : inactiveColor}
         />
         <Text
           style={[
             styles.tabLabel,
             {
-              color: isActive ? (isDark ? '#D9F15D' : '#121715') : (isDark ? '#8E9F9A' : '#374843'),
-              fontWeight: isActive ? '900' : '800',
+              color: isActive ? activeColor : inactiveColor,
+              fontWeight: isActive ? '600' : '500',
             },
           ]}
           numberOfLines={1}
@@ -80,43 +72,46 @@ export default function BottomNavigation({
     <View
       style={[
         styles.wrapper,
-        { bottom: Math.max(insets.bottom, Platform.OS === 'android' ? 12 : 16) },
+        { bottom: Math.max(insets.bottom, Platform.OS === 'android' ? 14 : 18) },
       ]}
       pointerEvents="box-none"
     >
-      {/* 4 Destinations + Central Floating Add (+) */}
       <View
         style={[
-          styles.solidBar,
+          styles.pillBar,
           {
-            backgroundColor: isDark ? '#111A1B' : '#E6ECE8',
-            borderColor: isDark ? '#273A3E' : '#121715',
+            backgroundColor: isDark ? '#1C1D21' : '#FFFFFF',
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(18, 19, 22, 0.08)',
           },
         ]}
       >
-        {/* Left Destinations: Home, Items */}
         {leftTabs.map(renderTab)}
 
-        {/* Central Add Button Slot — Equal flex, floats slightly above bar, zero overlap */}
-        <View style={styles.centerFabSlot} pointerEvents="box-none">
-          <TouchableOpacity
+        {/* Center Add Button — Squircle orange badge + Add label */}
+        <TouchableOpacity
+          style={styles.addSlot}
+          onPress={() => (onAdd ? onAdd() : handleNav('add'))}
+          activeOpacity={0.8}
+          accessibilityLabel="Add New Item"
+          accessibilityRole="button"
+        >
+          <View style={styles.addBadge}>
+            <Ionicons name="add" size={22} color="#121214" />
+          </View>
+          <Text
             style={[
-              styles.fabButton,
+              styles.tabLabel,
               {
-                backgroundColor: '#D9F15D',
-                borderColor: isDark ? '#D9F15D' : '#121715',
+                color: isDark ? '#FFFFFF' : '#121316',
+                fontWeight: '600',
               },
             ]}
-            onPress={() => (onAdd ? onAdd() : handleNav('add'))}
-            activeOpacity={0.85}
-            accessibilityLabel="Add New Item"
-            accessibilityRole="button"
+            numberOfLines={1}
           >
-            <Ionicons name="add" size={28} color="#121715" />
-          </TouchableOpacity>
-        </View>
+            Add
+          </Text>
+        </TouchableOpacity>
 
-        {/* Right Destinations: Calendar, My Space */}
         {rightTabs.map(renderTab)}
       </View>
     </View>
@@ -131,60 +126,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 100,
   },
-  solidBar: {
+  pillBar: {
     width: '100%',
-    height: 64,
-    borderRadius: 24,
-    borderWidth: 2,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 6,
-    overflow: 'visible',
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 14,
-    elevation: 8,
+    justifyContent: 'space-around',
+    paddingHorizontal: 10,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 20,
+    elevation: 12,
   },
   tabItem: {
     flex: 1,
-    height: 50,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    position: 'relative',
-    borderRadius: 14,
+    gap: 4,
   },
-  activeTabBox: {
-    borderWidth: 1.5,
+  addSlot: {
+    flex: 1,
+    height: 54,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  addBadge: {
+    width: 34,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: '#FF6B2C',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabLabel: {
     fontSize: 10.5,
-    letterSpacing: 0.2,
-  },
-  centerFabSlot: {
-    flex: 1,
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    overflow: 'visible',
-  },
-  fabButton: {
-    position: 'absolute',
-    top: -20,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 2.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 20,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 9,
+    letterSpacing: 0.1,
   },
 });

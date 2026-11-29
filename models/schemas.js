@@ -99,6 +99,12 @@ export function validateCommonLifeItem(item = {}) {
   // Category: optional string
   normalized.category = item.category ? String(item.category).trim() : null;
 
+  // Brand identity: optional strings
+  normalized.brand_name = item.brand_name ? String(item.brand_name).trim() : null;
+  normalized.brand_domain = item.brand_domain ? String(item.brand_domain).trim().toLowerCase() : null;
+  normalized.brand_logo_url = item.brand_logo_url ? String(item.brand_logo_url).trim() : null;
+  normalized.brand_source = item.brand_source ? String(item.brand_source).trim() : null;
+
   // Notes: optional string
   normalized.notes = item.notes ? String(item.notes).trim() : null;
 

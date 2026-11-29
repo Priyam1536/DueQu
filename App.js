@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import SplashScreen from './screens/SplashScreen';
 import OnboardingScreen from './screens/onboarding/OnboardingScreen';
@@ -203,27 +203,30 @@ function AppContent() {
 }
 
 function MainShell({ children, theme, isDark }) {
-  // Rich dual-tone atmospheric gradient (deep slate teal / petrol teal -> surface)
-  const gradientColors = isDark
-    ? ['#142428', '#1A2F34', '#17272A', '#0D100F', '#0D100F']
-    : ['#183B43', '#234D57', '#3C6774', '#7BA2AD', '#DCE8EC', '#F5F6F3', '#F5F6F3'];
-
-  const gradientLocations = isDark
-    ? [0, 0.12, 0.24, 0.45, 1]
-    : [0, 0.08, 0.16, 0.28, 0.40, 0.52, 1];
-
   return (
     <View style={[styles.shell, { backgroundColor: theme.background }]}>
-      {/* Signature Dual-Tone Atmosphere Gradient */}
-      <LinearGradient
-        colors={gradientColors}
-        locations={gradientLocations}
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-      />
+      {/* DueQu Signature Top-Right Warm Atmospheric Glow */}
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none" width="100%" height="100%">
+        <Defs>
+          <RadialGradient id="duequGlow" cx="92%" cy="4%" rx="68%" ry="34%">
+            <Stop
+              offset="0%"
+              stopColor={isDark ? '#A64622' : '#FF9A6C'}
+              stopOpacity={isDark ? '0.46' : '0.26'}
+            />
+            <Stop
+              offset="45%"
+              stopColor={isDark ? '#4F2212' : '#FFD6C2'}
+              stopOpacity={isDark ? '0.22' : '0.12'}
+            />
+            <Stop offset="100%" stopColor={theme.background} stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#duequGlow)" />
+      </Svg>
 
       <StatusBar
-        style={isDark ? 'light' : 'light'}
+        style={isDark ? 'light' : 'dark'}
         backgroundColor="transparent"
         translucent
       />

@@ -5,6 +5,7 @@ import * as itemRepo from '../db/itemRepository';
 import * as itemService from '../services/itemService';
 import * as scheduleService from '../services/scheduleService';
 import * as paymentService from '../services/paymentService';
+import { resolveBrandSync } from '../services/brandService';
 import { formatMinorCurrency, formatCompactMinorCurrency, toMajorUnits, getCurrencySymbol } from '../utils/currencyRegistry';
 import { todayCivil, addDays, parseCivilDate, daysBetween } from '../utils/scheduleCalculator';
 import { getCountryByCode } from '../utils/countryData';
@@ -188,6 +189,7 @@ export function ItemProvider({ children }) {
     frequency = 'monthly',
     nextPaymentDate,
     notes,
+    brand = null,
     extra = {},
   }) => {
     if (!db) throw new Error('Database not initialized');
@@ -216,10 +218,16 @@ export function ItemProvider({ children }) {
       effectiveDate = todayCivil();
     }
 
+    const resolvedBrand = brand || resolveBrandSync(title);
+
     const coreFields = {
       title,
       notes: notes || null,
       category: effectiveType,
+      brand_name: resolvedBrand?.brandName || null,
+      brand_domain: resolvedBrand?.brandDomain || null,
+      brand_logo_url: resolvedBrand?.brandLogoUrl || null,
+      brand_source: resolvedBrand?.brandSource || 'none',
     };
 
     let typeFields = {};
@@ -295,7 +303,15 @@ export function ItemProvider({ children }) {
 
   const updateItem = async (id, itemUpdates = {}, detailUpdates = {}) => {
     if (!db) return;
-    const updated = await itemService.updateItem(db, id, currentUserId, itemUpdates, detailUpdates);
+    const normalizedUpdates = { ...itemUpdates };
+    if (normalizedUpdates.title && normalizedUpdates.brand_domain === undefined) {
+      const syncBrand = resolveBrandSync(normalizedUpdates.title);
+      normalizedUpdates.brand_name = syncBrand.brandName;
+      normalizedUpdates.brand_domain = syncBrand.brandDomain;
+      normalizedUpdates.brand_logo_url = syncBrand.brandLogoUrl;
+      normalizedUpdates.brand_source = syncBrand.brandSource;
+    }
+    const updated = await itemService.updateItem(db, id, currentUserId, normalizedUpdates, detailUpdates);
     await fetchAll(db, currentUserId);
     return updated;
   };

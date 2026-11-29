@@ -7,10 +7,11 @@ export default function ProgressRing({
   size = 64,
   strokeWidth = 6,
   progress = 0.72,
-  color = '#D9F15D',
+  color = '#34C77B',
   trackColor,
   label,
   sublabel,
+  labelStyle,
 }) {
   const { theme } = useTheme();
 
@@ -47,8 +48,8 @@ export default function ProgressRing({
       </Svg>
 
       <View style={styles.labelContainer}>
-        {label && (
-          <Text style={[styles.label, { color: theme.text }]}>
+        {label !== undefined && label !== null && (
+          <Text style={[styles.label, { color: theme.text }, labelStyle]}>
             {label}
             {sublabel && <Text style={[styles.sublabel, { color: theme.textMuted }]}>{sublabel}</Text>}
           </Text>

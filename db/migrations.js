@@ -557,6 +557,38 @@ export const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 2,
+    name: '002_brand_identity_columns',
+    up: async (db) => {
+      const cols = await db.getAllAsync(`PRAGMA table_info(life_items);`);
+      const existing = new Set((cols || []).map((c) => c.name));
+
+      if (!existing.has('brand_name')) {
+        await db.execAsync(`ALTER TABLE life_items ADD COLUMN brand_name TEXT;`);
+      }
+      if (!existing.has('brand_domain')) {
+        await db.execAsync(`ALTER TABLE life_items ADD COLUMN brand_domain TEXT;`);
+      }
+      if (!existing.has('brand_logo_url')) {
+        await db.execAsync(`ALTER TABLE life_items ADD COLUMN brand_logo_url TEXT;`);
+      }
+      if (!existing.has('brand_source')) {
+        await db.execAsync(`ALTER TABLE life_items ADD COLUMN brand_source TEXT;`);
+      }
+
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS brand_cache (
+          query_key TEXT PRIMARY KEY,
+          brand_name TEXT,
+          brand_domain TEXT,
+          brand_logo_url TEXT,
+          brand_source TEXT,
+          updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+      `);
+    },
+  },
 ];
 
 /**

@@ -9,8 +9,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useItems } from '../context/ItemContext';
-import { formatMinorCurrency } from '../utils/currencyRegistry';
+import { formatCompactMinorCurrency } from '../utils/currencyRegistry';
 import { todayCivil, parseCivilDate } from '../utils/scheduleCalculator';
+import ItemAvatar from '../components/ItemAvatar';
 import ItemDetailModal from './ItemDetailModal';
 
 const MONTH_NAMES = [
@@ -18,20 +19,22 @@ const MONTH_NAMES = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 export default function CalendarScreen({ go }) {
   const { theme, isDark } = useTheme();
-  const { items, occurrences, primaryCurrency } = useItems();
+  const { items = [], occurrences = [], primaryCurrency = 'INR', markPaid } = useItems();
 
   const today = new Date();
+  const todayStr = todayCivil();
   const [currentYear, setCurrentYear] = useState(today.getFullYear());
   const [currentMonthIndex, setCurrentMonthIndex] = useState(today.getMonth());
   const [selectedDay, setSelectedDay] = useState(today.getDate());
   const [selectedItem, setSelectedItem] = useState(null);
   const [detailVisible, setDetailVisible] = useState(false);
 
-  // Month navigation
   const handlePrevMonth = () => {
     if (currentMonthIndex === 0) {
       setCurrentMonthIndex(11);
@@ -52,16 +55,8 @@ export default function CalendarScreen({ go }) {
     setSelectedDay(1);
   };
 
-  const handleJumpToday = () => {
-    const now = new Date();
-    setCurrentYear(now.getFullYear());
-    setCurrentMonthIndex(now.getMonth());
-    setSelectedDay(now.getDate());
-  };
-
   const currentMonthPrefix = `${currentYear}-${String(currentMonthIndex + 1).padStart(2, '0')}`;
 
-  // Filter occurrences for currently displayed month
   const monthOccurrences = useMemo(() => {
     if (!occurrences || occurrences.length === 0) return [];
     return occurrences
@@ -69,423 +64,337 @@ export default function CalendarScreen({ go }) {
       .sort((a, b) => a.due_date.localeCompare(b.due_date));
   }, [occurrences, currentMonthPrefix]);
 
-  // Set of day numbers that have an occurrence
-  const eventDaysSet = useMemo(() => {
-    const set = new Set();
+  // Map day -> { count, hasUnpaid, hasOverdue }
+  const dayStatsMap = useMemo(() => {
+    const map = {};
     for (const occ of monthOccurrences) {
-      if (occ.due_date) {
-        const parts = occ.due_date.split('-');
-        const d = parseInt(parts[2], 10);
-        if (!isNaN(d)) set.add(d);
+      if (!occ.due_date) continue;
+      const parts = occ.due_date.split('-');
+      const d = parseInt(parts[2], 10);
+      if (isNaN(d)) continue;
+      if (!map[d]) map[d] = { count: 0, hasUnpaid: false, hasOverdue: false };
+      map[d].count += 1;
+      const isPaid = occ.settlement_status === 'paid' || occ.settlement_status === 'overpaid';
+      if (!isPaid) {
+        map[d].hasUnpaid = true;
+        if (occ.due_date < todayStr) map[d].hasOverdue = true;
       }
     }
-    return set;
-  }, [monthOccurrences]);
+    return map;
+  }, [monthOccurrences, todayStr]);
 
-  // Build Full Month Grid
-  const calendarGrid = useMemo(() => {
+  const calendarWeeks = useMemo(() => {
     const daysInMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
-    // Monday as 0: Sunday is 6, Monday is 0
     let firstDayOfWeek = new Date(currentYear, currentMonthIndex, 1).getDay();
-    firstDayOfWeek = firstDayOfWeek === 0 ? 6 : firstDayOfWeek - 1;
+    firstDayOfWeek = firstDayOfWeek === 0 ? 6 : firstDayOfWeek - 1; // Monday = 0
 
     const cells = [];
-    // Prefix empty slots
     for (let i = 0; i < firstDayOfWeek; i++) {
       cells.push({ day: null, key: `empty-${i}` });
     }
-    // Days
     for (let d = 1; d <= daysInMonth; d++) {
-      cells.push({ day: d, hasEvent: eventDaysSet.has(d), key: `day-${d}` });
+      const dateStr = `${currentYear}-${String(currentMonthIndex + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      cells.push({
+        day: d,
+        dateStr,
+        stats: dayStatsMap[d] || null,
+        isToday: dateStr === todayStr,
+        key: `day-${d}`,
+      });
     }
-    return cells;
-  }, [currentYear, currentMonthIndex, eventDaysSet]);
-
-  // Real schedule items for this month mapped from SQLite occurrences
-  const monthSchedule = useMemo(() => {
-    const weekdayShort = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-    return monthOccurrences.map((occ) => {
-      const parentItem = (items || []).find((it) => it.id === occ.item_id);
-      let dayName = 'DAY';
-      let dayNumber = '01';
-      if (occ.due_date) {
-        try {
-          const parts = parseCivilDate(occ.due_date);
-          const jsDate = new Date(parts.year, parts.month - 1, parts.day);
-          dayName = weekdayShort[jsDate.getDay()] || 'DAY';
-          dayNumber = String(parts.day).padStart(2, '0');
-        } catch {
-          const d = new Date();
-          dayName = weekdayShort[d.getDay()] || 'DAY';
-          dayNumber = String(d.getDate()).padStart(2, '0');
-        }
-      }
-      const minor = occ.outstanding_balance_minor ?? occ.nominal_amount_minor
-        ?? parentItem?.price_minor ?? parentItem?.amount_minor ?? 0;
-      const curr = (occ.currency || parentItem?.currency || primaryCurrency || 'INR').toUpperCase();
-      const formattedAmount = formatMinorCurrency(minor, curr);
-
-      return {
-        id: occ.occurrence_id || occ.id,
-        occurrence: occ,
-        item: parentItem,
-        date: dayNumber,
-        day: dayName,
-        title: parentItem?.title || occ.item_title || 'Scheduled Item',
-        category: parentItem?.category || occ.item_type || 'Schedule',
-        amount: formattedAmount,
-        type: parentItem?.type || occ.item_type || 'bill',
-        settlementStatus: occ.settlement_status || 'unpaid',
-        dueDate: occ.due_date,
-      };
-    });
-  }, [monthOccurrences, items, primaryCurrency]);
-
-  // Sum commitments for this month cleanly separated by currency
-  const monthTotalFormatted = useMemo(() => {
-    if (monthSchedule.length === 0) return formatMinorCurrency(0, primaryCurrency);
-    const byCurr = {};
-    for (const item of monthSchedule) {
-      const minor = item.occurrence.outstanding_balance_minor ?? item.occurrence.nominal_amount_minor ?? 0;
-      const c = (item.occurrence.currency || primaryCurrency).toUpperCase();
-      byCurr[c] = (byCurr[c] || 0) + minor;
+    while (cells.length % 7 !== 0) {
+      cells.push({ day: null, key: `tail-${cells.length}` });
     }
-    return Object.entries(byCurr)
-      .map(([curr, min]) => formatMinorCurrency(min, curr))
-      .join(' · ');
-  }, [monthSchedule, primaryCurrency]);
+    const weeks = [];
+    for (let i = 0; i < cells.length; i += 7) {
+      weeks.push(cells.slice(i, i + 7));
+    }
+    return weeks;
+  }, [currentYear, currentMonthIndex, dayStatsMap, todayStr]);
 
-  // Selected day civil date string (YYYY-MM-DD)
   const selectedDateStr = useMemo(() => {
     return `${currentYear}-${String(currentMonthIndex + 1).padStart(2, '0')}-${String(selectedDay).padStart(2, '0')}`;
   }, [currentYear, currentMonthIndex, selectedDay]);
 
-  // Occurrences scheduled on the selected day
+  const selectedDayTitle = useMemo(() => {
+    const jsDate = new Date(currentYear, currentMonthIndex, selectedDay);
+    const weekday = FULL_WEEKDAYS[jsDate.getDay()];
+    return `${weekday}, ${selectedDay} ${MONTH_NAMES[currentMonthIndex]}`;
+  }, [currentYear, currentMonthIndex, selectedDay]);
+
+  // Selected day occurrences + any overdue items if viewing today
   const selectedDayItems = useMemo(() => {
-    return monthSchedule.filter((item) => item.dueDate === selectedDateStr);
-  }, [monthSchedule, selectedDateStr]);
+    const exact = monthOccurrences.filter((occ) => occ.due_date === selectedDateStr);
+    const combined = [...exact];
 
-  const getStatusBadge = (event) => {
-    const isPaid = event.settlementStatus === 'paid' || event.settlementStatus === 'overpaid';
-    const isOverdue = !isPaid && event.dueDate && event.dueDate < todayCivil();
-    if (isPaid) {
-      return {
-        label: 'PAID',
-        bg: isDark ? 'rgba(16, 185, 129, 0.2)' : 'rgba(16, 185, 129, 0.12)',
-        color: '#10B981',
-      };
+    // If viewing today, also include overdue unpaid occurrences so they are immediately visible
+    if (selectedDateStr === todayStr) {
+      for (const occ of occurrences) {
+        if (
+          occ.due_date &&
+          occ.due_date < todayStr &&
+          occ.settlement_status !== 'paid' &&
+          occ.settlement_status !== 'overpaid' &&
+          !combined.some((c) => (c.occurrence_id || c.id) === (occ.occurrence_id || occ.id))
+        ) {
+          combined.unshift(occ);
+        }
+      }
     }
-    if (isOverdue) {
-      return {
-        label: 'OVERDUE',
-        bg: isDark ? 'rgba(233, 97, 64, 0.2)' : 'rgba(233, 97, 64, 0.12)',
-        color: '#E96140',
-      };
-    }
-    return {
-      label: 'DUE',
-      bg: isDark ? 'rgba(22, 88, 244, 0.2)' : 'rgba(22, 88, 244, 0.12)',
-      color: '#1658F4',
-    };
-  };
 
-  const handleOpenDetail = (event) => {
-    if (event.item) {
-      setSelectedItem({
-        ...event.item,
-        occurrenceId: event.id,
-        amountFormatted: event.amount,
-      });
-    } else {
-      setSelectedItem({
-        title: event.title,
-        subtitle: `${event.category} · ${event.amount}`,
-        type: event.type,
-        amountFormatted: event.amount,
-        occurrenceId: event.id,
-      });
-    }
+    return combined.map((occ) => {
+      const parentItem = items.find((it) => it.id === occ.item_id);
+      const minor =
+        occ.outstanding_balance_minor ??
+        occ.nominal_amount_minor ??
+        parentItem?.price_minor ??
+        parentItem?.amount_minor ??
+        0;
+      const curr = (occ.currency || parentItem?.currency || primaryCurrency || 'INR').toUpperCase();
+      const amountFormatted = minor > 0 ? formatCompactMinorCurrency(minor, curr) : '—';
+      const isPaid = occ.settlement_status === 'paid' || occ.settlement_status === 'overpaid';
+      const isOverdue = !isPaid && occ.due_date && occ.due_date < todayStr;
+
+      let statusLabel = 'Scheduled';
+      if (isPaid) {
+        statusLabel = 'Paid';
+      } else if (isOverdue) {
+        try {
+          const p = parseCivilDate(occ.due_date);
+          statusLabel = `Overdue since ${p.day} ${SHORT_MONTHS[p.month - 1]}`;
+        } catch {
+          statusLabel = 'Overdue';
+        }
+      } else if (occ.due_date === todayStr) {
+        statusLabel = 'Today';
+      } else if (occ.due_date) {
+        try {
+          const p = parseCivilDate(occ.due_date);
+          statusLabel = `Due ${p.day} ${SHORT_MONTHS[p.month - 1]}`;
+        } catch {
+          statusLabel = occ.due_date;
+        }
+      }
+
+      const rawFreq = parentItem?.details?.billing_frequency || parentItem?.frequency || '';
+      const freqLabel = rawFreq
+        ? rawFreq.charAt(0).toUpperCase() + rawFreq.slice(1).replace('_', ' ')
+        : '';
+
+      return {
+        id: occ.occurrence_id || occ.id,
+        occurrenceId: occ.occurrence_id || occ.id,
+        item: parentItem,
+        title: parentItem?.title || occ.item_title || 'Scheduled Item',
+        type: parentItem?.type || occ.item_type || 'bill',
+        amountFormatted,
+        statusLabel,
+        isPaid,
+        isOverdue,
+        freqLabel,
+      };
+    });
+  }, [monthOccurrences, occurrences, selectedDateStr, todayStr, items, primaryCurrency]);
+
+  const handleOpenDetail = (entry) => {
+    const resolved = entry.item
+      ? {
+          ...entry.item,
+          occurrenceId: entry.occurrenceId,
+          amountFormatted: entry.amountFormatted,
+          dueText: entry.statusLabel,
+        }
+      : {
+          title: entry.title,
+          type: entry.type,
+          amountFormatted: entry.amountFormatted,
+          occurrenceId: entry.occurrenceId,
+          dueText: entry.statusLabel,
+        };
+    setSelectedItem(resolved);
     setDetailVisible(true);
   };
 
   return (
     <View style={styles.screen}>
-      {/* Header - Heavy visibility typography & timeline badge */}
-      <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <Text style={[styles.headerTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-            Calendar<Text style={{ color: '#1658F4' }}>.</Text>
-          </Text>
-          <View style={[styles.titleBadge, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(22, 88, 244, 0.12)', borderColor: isDark ? '#D9F15D' : '#1658F4' }]}>
-            <Text style={[styles.titleBadgeText, { color: isDark ? '#D9F15D' : '#1658F4' }]}>TIMELINE</Text>
-          </View>
-        </View>
-        <Text style={[styles.headerSubtitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-          Scheduled dues, cycles & upcoming commitments
-        </Text>
-      </View>
-
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Full Month Interactive Calendar Card - Brutalist */}
-        <View style={[styles.fullCalendarCard, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
-          {/* Month & Year Navigation Row */}
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>Calendar</Text>
+          <Text style={[styles.headerSubtitle, { color: theme.textMuted }]}>
+            Dues & commitments
+          </Text>
+        </View>
+
+        {/* Month Calendar Card */}
+        <View style={[styles.calendarCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <View style={styles.monthNavRow}>
-            <Text style={[styles.monthHeadline, { color: theme.text }]}>
-              {MONTH_NAMES[currentMonthIndex]} <Text style={{ color: theme.textMuted }}>{currentYear}</Text>
+            <Text style={[styles.monthTitle, { color: theme.text }]}>
+              {MONTH_NAMES[currentMonthIndex]}{' '}
+              <Text style={{ color: theme.textMuted, fontWeight: '500' }}>{currentYear}</Text>
             </Text>
 
             <View style={styles.arrowControls}>
               <TouchableOpacity
-                style={[styles.arrowBtn, { borderColor: theme.border, backgroundColor: theme.surfaceSoft }]}
+                style={[styles.arrowBtn, { backgroundColor: isDark ? '#222429' : '#ECEEF2' }]}
                 onPress={handlePrevMonth}
-                activeOpacity={0.7}
-                accessibilityLabel="Previous Month"
+                activeOpacity={0.75}
               >
                 <Ionicons name="chevron-back" size={16} color={theme.text} />
               </TouchableOpacity>
-
               <TouchableOpacity
-                style={[styles.arrowBtn, { borderColor: theme.border, backgroundColor: theme.surfaceSoft }]}
+                style={[styles.arrowBtn, { backgroundColor: isDark ? '#222429' : '#ECEEF2' }]}
                 onPress={handleNextMonth}
-                activeOpacity={0.7}
-                accessibilityLabel="Next Month"
+                activeOpacity={0.75}
               >
                 <Ionicons name="chevron-forward" size={16} color={theme.text} />
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* Weekday Names Header */}
+          {/* Weekday Headers */}
           <View style={styles.weekdayRow}>
-            {WEEKDAYS.map((wd) => (
-              <Text key={wd} style={[styles.weekdayText, { color: isDark ? '#D9F15D' : '#121715' }]}>
+            {WEEKDAYS.map((wd, idx) => (
+              <Text key={`${wd}-${idx}`} style={[styles.weekdayText, { color: theme.textMuted }]}>
                 {wd}
               </Text>
             ))}
           </View>
 
-          {/* Full Month Day Grid */}
-          <View style={styles.daysGrid}>
-            {calendarGrid.map((cell) => {
-              if (!cell.day) {
-                return <View key={cell.key} style={styles.daySlot} />;
-              }
+          {/* Day Grid */}
+          <View style={styles.gridWrap}>
+            {calendarWeeks.map((week, wIdx) => (
+              <View key={`week-${wIdx}`} style={styles.weekRow}>
+                {week.map((cell) => {
+                  if (!cell.day) {
+                    return <View key={cell.key} style={styles.dayCellSpacer} />;
+                  }
 
-              const isSelected = selectedDay === cell.day;
+                  const isSelected = cell.day === selectedDay;
+                  const stats = cell.stats;
 
-              return (
-                <TouchableOpacity
-                  key={cell.key}
-                  style={[
-                    styles.daySlot,
-                    isSelected
-                      ? [styles.selectedDaySlot, { backgroundColor: isDark ? '#D9F15D' : '#121715' }]
-                      : null,
-                  ]}
-                  onPress={() => setSelectedDay(cell.day)}
-                  activeOpacity={0.7}
-                >
+                  let cellBg = isDark ? '#222429' : '#ECEEF2';
+                  let textColor = theme.text;
+
+                  if (stats) {
+                    if (stats.hasOverdue || (stats.hasUnpaid && stats.count >= 2)) {
+                      cellBg = isDark ? '#6E3621' : 'rgba(255, 107, 44, 0.28)';
+                    } else if (stats.hasUnpaid) {
+                      cellBg = isDark ? '#3A231B' : 'rgba(255, 107, 44, 0.14)';
+                    } else {
+                      cellBg = isDark ? '#1A2B24' : 'rgba(52, 199, 123, 0.16)';
+                    }
+                  }
+
+                  if (cell.isToday && !isSelected) {
+                    cellBg = '#FF6B2C';
+                    textColor = '#121214';
+                  }
+
+                  return (
+                    <TouchableOpacity
+                      key={cell.key}
+                      style={[
+                        styles.dayCell,
+                        { backgroundColor: cellBg },
+                        isSelected && {
+                          borderWidth: 2,
+                          borderColor: isDark ? '#FFFFFF' : '#121316',
+                        },
+                      ]}
+                      onPress={() => setSelectedDay(cell.day)}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={[styles.dayText, { color: textColor }]}>{cell.day}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Selected Day Agenda */}
+        <View style={styles.agendaHeader}>
+          <Text style={[styles.agendaTitle, { color: theme.text }]}>{selectedDayTitle}</Text>
+          <Text style={[styles.agendaCount, { color: theme.textMuted }]}>
+            {selectedDayItems.length} {selectedDayItems.length === 1 ? 'item' : 'items'}
+          </Text>
+        </View>
+
+        {selectedDayItems.length > 0 ? (
+          <View style={[styles.groupedCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            {selectedDayItems.map((entry, idx) => (
+              <TouchableOpacity
+                key={entry.id || idx}
+                style={[
+                  styles.agendaRow,
+                  idx > 0 && { borderTopWidth: 1, borderTopColor: theme.divider },
+                ]}
+                onPress={() => handleOpenDetail(entry)}
+                activeOpacity={0.75}
+              >
+                <ItemAvatar
+                  title={entry.title}
+                  type={entry.type}
+                  logoUrl={entry.item?.brand_logo_url}
+                  domain={entry.item?.brand_domain}
+                  size={40}
+                  borderRadius={11}
+                />
+                <View style={styles.agendaInfo}>
+                  <Text style={[styles.agendaItemTitle, { color: theme.text }]} numberOfLines={1}>
+                    {entry.title}
+                  </Text>
                   <Text
                     style={[
-                      styles.dayNumberText,
-                      isSelected
-                        ? { color: isDark ? '#121715' : '#FFFFFF', fontWeight: '900' }
-                        : { color: theme.text },
+                      styles.agendaItemStatus,
+                      {
+                        color: entry.isOverdue
+                          ? '#FF6B2C'
+                          : entry.isPaid
+                            ? '#34C77B'
+                            : theme.textMuted,
+                      },
                     ]}
+                    numberOfLines={1}
                   >
-                    {cell.day}
+                    {entry.statusLabel}
                   </Text>
-                  {cell.hasEvent && !isSelected && (
-                    <View style={[styles.eventDot, { backgroundColor: '#1658F4' }]} />
+                </View>
+
+                <View style={styles.agendaRight}>
+                  <Text style={[styles.agendaAmount, { color: theme.text }]}>
+                    {entry.amountFormatted}
+                  </Text>
+                  {Boolean(entry.freqLabel) && (
+                    <Text style={[styles.agendaFreq, { color: theme.textMuted }]}>
+                      {entry.freqLabel}
+                    </Text>
                   )}
-                </TouchableOpacity>
-              );
-            })}
+                </View>
+              </TouchableOpacity>
+            ))}
           </View>
-
-          {/* Month Financial Balance Bar */}
-          <View style={[styles.balanceRow, { borderTopColor: theme.line }]}>
-            <View>
-              <Text style={[styles.balanceEyebrow, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                REST OF {MONTH_NAMES[currentMonthIndex].toUpperCase()}
-              </Text>
-              <Text style={[styles.balanceAmount, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                {monthTotalFormatted}
-              </Text>
-            </View>
-            <View style={[styles.commitmentChip, { backgroundColor: theme.surfaceSoft, borderColor: theme.borderSubtle }]}>
-              <Text style={[styles.commitmentsCount, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                {monthSchedule.length} commitment{monthSchedule.length === 1 ? '' : 's'}
-              </Text>
-            </View>
+        ) : (
+          <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[styles.emptyText, { color: theme.textMuted }]}>
+              No dues scheduled for {selectedDay} {MONTH_NAMES[currentMonthIndex]}.
+            </Text>
           </View>
-        </View>
+        )}
 
-        {/* Day Focus Section */}
-        <View style={styles.scheduleSection}>
-          <View style={styles.scheduleHeader}>
-            <View>
-              <Text style={[styles.scheduleEyebrow, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                DAY SCHEDULE
-              </Text>
-              <Text style={[styles.scheduleTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                {selectedDay} {MONTH_NAMES[currentMonthIndex]}
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[styles.todayChip, { borderColor: theme.border }]}
-              onPress={handleJumpToday}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.todayLink, { color: isDark ? '#D9F15D' : '#121715' }]}>Today</Text>
-            </TouchableOpacity>
-          </View>
-
-          {selectedDayItems.length === 0 ? (
-            <View style={[styles.emptyDayCard, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
-              <Ionicons name="calendar-clear-outline" size={24} color={theme.textMuted} style={{ marginBottom: 4 }} />
-              <Text style={[styles.emptyDayText, { color: theme.textMuted }]}>
-                No payments or dues scheduled for this date.
-              </Text>
-            </View>
-          ) : (
-            selectedDayItems.map((event) => {
-              const badge = getStatusBadge(event);
-              return (
-                <TouchableOpacity
-                  key={`day-focus-${event.id}`}
-                  style={[styles.ledgerRow, { borderBottomColor: theme.line }]}
-                  onPress={() => handleOpenDetail(event)}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.dateBlock, { backgroundColor: isDark ? '#202622' : '#EEF0EC', borderColor: theme.borderSubtle }]}>
-                    <Text style={[styles.dateBlockNum, { color: theme.text }]}>{event.date}</Text>
-                    <Text style={[styles.dateBlockDay, { color: theme.textMuted }]}>{event.day}</Text>
-                  </View>
-
-                  <View style={styles.ledgerInfoCol}>
-                    <Text style={[styles.ledgerTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                      {event.title}
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
-                      <Text style={[styles.ledgerMeta, { color: isDark ? '#C7D6D3' : '#1E2B27' }]}>
-                        {event.category}
-                      </Text>
-                      <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
-                        <Text style={[styles.statusBadgeText, { color: badge.color }]}>{badge.label}</Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={[styles.priceChip, { backgroundColor: isDark ? '#202622' : '#EEF0EC', borderColor: theme.borderSubtle }]}>
-                    <Text style={[styles.priceChipText, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                      {event.amount}
-                    </Text>
-                  </View>
-
-                  <Ionicons name="chevron-forward" size={16} color={isDark ? '#8A9994' : '#121715'} />
-                </TouchableOpacity>
-              );
-            })
-          )}
-        </View>
-
-        {/* Full Month Overview Section */}
-        <View style={styles.scheduleSection}>
-          <View style={styles.scheduleHeader}>
-            <View>
-              <Text style={[styles.scheduleEyebrow, { color: isDark ? '#D9F15D' : '#121715' }]}>
-                FULL MONTH SCHEDULE
-              </Text>
-              <Text style={[styles.scheduleTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                All dues in {MONTH_NAMES[currentMonthIndex]}
-              </Text>
-            </View>
-          </View>
-
-          {/* Clean Ledger Rows or Empty State */}
-          {monthSchedule.length === 0 ? (
-            <View style={[styles.emptyScheduleCard, { backgroundColor: theme.surface, borderColor: isDark ? theme.border : '#121715' }]}>
-              <View style={[styles.emptyIconCircle, { backgroundColor: isDark ? 'rgba(217, 241, 93, 0.15)' : 'rgba(18, 23, 21, 0.08)' }]}>
-                <Ionicons name="calendar-outline" size={24} color={isDark ? '#D9F15D' : '#121715'} />
-              </View>
-              <Text style={[styles.emptyTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                No scheduled dues
-              </Text>
-              <Text style={[styles.emptySubtitle, { color: isDark ? '#C7D6D3' : '#6A7874' }]}>
-                Nothing is due in {MONTH_NAMES[currentMonthIndex]} {currentYear}.
-              </Text>
-            </View>
-          ) : (
-            monthSchedule.map((event) => {
-              const badge = getStatusBadge(event);
-              return (
-                <TouchableOpacity
-                  key={`all-month-${event.id || `${event.title}-${event.date}`}`}
-                  style={[styles.ledgerRow, { borderBottomColor: theme.line }]}
-                  onPress={() => handleOpenDetail(event)}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.dateBlock, { backgroundColor: isDark ? '#202622' : '#EEF0EC', borderColor: theme.borderSubtle }]}>
-                    <Text style={[styles.dateBlockNum, { color: theme.text }]}>{event.date}</Text>
-                    <Text style={[styles.dateBlockDay, { color: theme.textMuted }]}>{event.day}</Text>
-                  </View>
-
-                  <View style={styles.ledgerInfoCol}>
-                    <Text style={[styles.ledgerTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                      {event.title}
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
-                      <Text style={[styles.ledgerMeta, { color: isDark ? '#C7D6D3' : '#1E2B27' }]}>
-                        {event.category}
-                      </Text>
-                      <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
-                        <Text style={[styles.statusBadgeText, { color: badge.color }]}>{badge.label}</Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={[styles.priceChip, { backgroundColor: isDark ? '#202622' : '#EEF0EC', borderColor: theme.borderSubtle }]}>
-                    <Text style={[styles.priceChipText, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                      {event.amount}
-                    </Text>
-                  </View>
-
-                  <Ionicons name="chevron-forward" size={16} color={isDark ? '#8A9994' : '#121715'} />
-                </TouchableOpacity>
-              );
-            })
-          )}
-
-          {/* Quiet Days Note */}
-          <View style={[styles.quietBanner, { backgroundColor: isDark ? '#1C2420' : '#F1F7EE', borderColor: isDark ? '#2E3531' : '#121715' }]}>
-            <View style={[styles.checkCircle, { backgroundColor: '#10B981' }]}>
-              <Ionicons name="checkmark" size={14} color="#FFFFFF" />
-            </View>
-            <View style={styles.quietTextCol}>
-              <Text style={[styles.quietTitle, { color: isDark ? '#FFFFFF' : '#121715' }]}>
-                {monthSchedule.length > 0 ? `${monthSchedule.length} upcoming commitments` : 'Calendar is clear'}
-              </Text>
-              <Text style={[styles.quietSubtitle, { color: isDark ? '#C7D6D3' : '#1E2B27' }]}>
-                {monthSchedule.length > 0
-                  ? 'Tap any item to view its details or settle payments.'
-                  : 'Zero bills or renewals due. Nothing needs your attention.'}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={{ height: 110 }} />
+        <View style={{ height: 112 }} />
       </ScrollView>
 
-      {/* Item Detail Modal */}
       <ItemDetailModal
         visible={detailVisible}
         item={selectedItem}
         onClose={() => setDetailVisible(false)}
+        onMarkPaid={markPaid}
       />
     </View>
   );
@@ -496,301 +405,142 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
   },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 8,
+  scrollContent: {
+    paddingHorizontal: 18,
+    paddingTop: 14,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+  header: {
+    marginBottom: 16,
   },
   headerTitle: {
-    fontSize: 34,
-    fontWeight: '900',
-    letterSpacing: -0.8,
-  },
-  titleBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1.5,
-  },
-  titleBadgeText: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1,
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+    marginBottom: 3,
   },
   headerSubtitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    marginTop: 4,
+    fontSize: 13.5,
+    fontWeight: '400',
   },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 4,
-  },
-  fullCalendarCard: {
+  calendarCard: {
     borderRadius: 22,
-    borderWidth: 2,
-    padding: 18,
-    marginVertical: 10,
-    shadowColor: '#121715',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 4,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 22,
   },
   monthNavRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 16,
   },
-  monthHeadline: {
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: -0.4,
+  monthTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
   },
   arrowControls: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
   arrowBtn: {
     width: 34,
     height: 34,
-    borderRadius: 8,
-    borderWidth: 1.5,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
   weekdayRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-    paddingHorizontal: 4,
+    marginBottom: 8,
   },
   weekdayText: {
-    width: 38,
+    flex: 1,
     textAlign: 'center',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  daysGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-  },
-  daySlot: {
-    width: 38,
-    height: 38,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 3,
-    position: 'relative',
-  },
-  selectedDaySlot: {
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  dayNumberText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  eventDot: {
-    position: 'absolute',
-    bottom: 3,
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-  },
-  balanceRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    borderTopWidth: 1,
-    marginTop: 16,
-    paddingTop: 14,
-  },
-  balanceEyebrow: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    marginBottom: 3,
-  },
-  balanceAmount: {
-    fontSize: 24,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-  },
-  commitmentChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  commitmentsCount: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  scheduleSection: {
-    marginTop: 20,
-  },
-  scheduleHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginBottom: 14,
-  },
-  scheduleEyebrow: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: 4,
-  },
-  scheduleTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-  },
-  todayChip: {
-    borderWidth: 1.5,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  todayLink: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  ledgerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 66,
-    borderBottomWidth: 1,
-    gap: 12,
-  },
-  dateBlock: {
-    width: 46,
-    height: 46,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dateBlockNum: {
-    fontSize: 16,
-    fontWeight: '900',
-    lineHeight: 18,
-  },
-  dateBlockDay: {
-    fontSize: 8,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-  },
-  ledgerInfoCol: {
-    flex: 1,
-  },
-  ledgerTitle: {
-    fontSize: 15,
-    fontWeight: '900',
-    marginBottom: 2,
-  },
-  ledgerMeta: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  priceChip: {
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  priceChipText: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  quietBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    marginTop: 18,
-    gap: 12,
-  },
-  checkCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quietTextCol: {
-    flex: 1,
-  },
-  quietTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-  quietSubtitle: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '500',
   },
-  emptyScheduleCard: {
-    padding: 24,
-    borderRadius: 18,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 12,
+  gridWrap: {
+    gap: 6,
   },
-  emptyIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  weekRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  dayCellSpacer: {
+    flex: 1,
+    height: 40,
+  },
+  dayCell: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  dayText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  agendaHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 10,
   },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-    marginBottom: 4,
-  },
-  emptySubtitle: {
-    fontSize: 13,
+  agendaTitle: {
+    fontSize: 17,
     fontWeight: '700',
-    textAlign: 'center',
+    letterSpacing: -0.3,
   },
-  emptyDayCard: {
-    padding: 18,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 8,
-  },
-  emptyDayText: {
+  agendaCount: {
     fontSize: 13,
+    fontWeight: '500',
+  },
+  groupedCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  agendaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  agendaInfo: {
+    flex: 1,
+  },
+  agendaItemTitle: {
+    fontSize: 15,
     fontWeight: '600',
-    textAlign: 'center',
+    marginBottom: 2,
   },
-  statusBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+  agendaItemStatus: {
+    fontSize: 12.5,
+    fontWeight: '500',
   },
-  statusBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+  agendaRight: {
+    alignItems: 'flex-end',
+  },
+  agendaAmount: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 2,
+  },
+  agendaFreq: {
+    fontSize: 12,
+    fontWeight: '400',
+  },
+  emptyCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 22,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: 13.5,
   },
 });

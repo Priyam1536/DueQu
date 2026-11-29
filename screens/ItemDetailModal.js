@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useItems } from '../context/ItemContext';
 import { formatMinorCurrency } from '../utils/currencyRegistry';
+import ItemAvatar from '../components/ItemAvatar';
+import AddItemModal from './AddItemModal';
 
 export default function ItemDetailModal({
   visible,
@@ -19,19 +21,34 @@ export default function ItemDetailModal({
   onClose,
   onMarkPaid,
 }) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const { deleteItem, markPaid, primaryCurrency } = useItems();
   const [markedPaid, setMarkedPaid] = useState(false);
+  const [editVisible, setEditVisible] = useState(false);
+
+  useEffect(() => {
+    setMarkedPaid(false);
+  }, [item?.id, visible]);
 
   if (!visible || !item) return null;
 
   const title = item.title || item.name || 'Saved Item';
+  const itemType = item.type || item.cat || item.category || 'subscription';
   const itemCurrency = (item.currency || item.details?.currency || primaryCurrency || 'INR').toUpperCase();
-  const price = item.amountFormatted
-    || (item.price_minor ? formatMinorCurrency(item.price_minor, itemCurrency) : (item.amount || '—'));
-  const category = (item.type || item.cat || item.category || 'Vault').toUpperCase();
-  const frequency = item.frequency || item.billing_frequency || item.details?.billing_frequency || 'Active';
-  const dueDateDisplay = item.dueText || item.due_date || item.next_payment_date || item.expiry_date || 'Scheduled';
+  const price =
+    item.amountFormatted ||
+    (item.price_minor ? formatMinorCurrency(item.price_minor, itemCurrency) : item.amount || '—');
+  const category = itemType.charAt(0).toUpperCase() + itemType.slice(1);
+  const rawFreq =
+    item.frequency || item.billing_frequency || item.details?.billing_frequency || 'Active';
+  const frequency = rawFreq.charAt(0).toUpperCase() + rawFreq.slice(1).replace('_', ' ');
+  const dueDateDisplay =
+    item.dueText ||
+    item.due_date ||
+    item.next_payment_date ||
+    item.details?.next_payment_date ||
+    item.expiry_date ||
+    'Scheduled';
 
   const handlePaid = async () => {
     try {
@@ -41,7 +58,8 @@ export default function ItemDetailModal({
       }
       if (onMarkPaid) await onMarkPaid(item.id);
     } catch (err) {
-      console.warn('Mark paid error:', err);
+      setMarkedPaid(false);
+      Alert.alert('Notice', err.message || 'Could not record payment');
     }
   };
 
@@ -59,129 +77,173 @@ export default function ItemDetailModal({
     ]);
   };
 
-  const isAlreadyPaid = markedPaid || item.settlementStatus === 'paid' || item.settlement_status === 'paid';
+  const isAlreadyPaid =
+    markedPaid || item.settlementStatus === 'paid' || item.settlement_status === 'paid';
+  const sheetBg = isDark ? '#111214' : '#F5F5F7';
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.container, { backgroundColor: theme.background }]}>
-        {/* Navigation Bar */}
+      <View style={[styles.container, { backgroundColor: sheetBg }]}>
+        {/* Drag Handle */}
+        <View style={styles.handleWrap}>
+          <View style={[styles.dragHandle, { backgroundColor: isDark ? '#3A3C44' : '#CBD5E1' }]} />
+        </View>
+
+        {/* Top Bar */}
         <View style={styles.topBar}>
           <TouchableOpacity
-            style={[styles.backBtn, { backgroundColor: theme.surfaceSoft }]}
+            style={[styles.circleBtn, { backgroundColor: isDark ? '#222429' : '#ECEEF2' }]}
             onPress={onClose}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
           >
             <Ionicons name="chevron-back" size={20} color={theme.text} />
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.backBtn, { backgroundColor: theme.surfaceSoft }]}
-            onPress={() => Alert.alert('Options', 'Manage or delete this item', [
-              { text: 'Delete Item', style: 'destructive', onPress: handleDelete },
-              { text: 'Cancel', style: 'cancel' },
-            ])}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="ellipsis-horizontal" size={20} color={theme.text} />
-          </TouchableOpacity>
+
+          <View style={styles.topRightActions}>
+            {item.id ? (
+              <TouchableOpacity
+                style={[styles.editPillBtn, { backgroundColor: isDark ? '#222429' : '#ECEEF2' }]}
+                onPress={() => setEditVisible(true)}
+                activeOpacity={0.75}
+              >
+                <Ionicons name="create-outline" size={16} color={theme.text} />
+                <Text style={[styles.editPillText, { color: theme.text }]}>Edit</Text>
+              </TouchableOpacity>
+            ) : null}
+
+            <TouchableOpacity
+              style={[styles.circleBtn, { backgroundColor: isDark ? '#222429' : '#ECEEF2' }]}
+              onPress={() =>
+                Alert.alert('Options', 'Manage this item', [
+                  ...(item.id
+                    ? [{ text: 'Edit Item', onPress: () => setEditVisible(true) }]
+                    : []),
+                  { text: 'Delete Item', style: 'destructive', onPress: handleDelete },
+                  { text: 'Cancel', style: 'cancel' },
+                ])
+              }
+              activeOpacity={0.75}
+            >
+              <Ionicons name="ellipsis-horizontal" size={18} color={theme.text} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          {/* Identity Section */}
-          <View style={styles.identityRow}>
-            <View style={styles.largeLogo}>
-              <Text style={styles.largeLogoText}>{title ? title[0] : '•'}</Text>
-            </View>
-            <View style={styles.identityTextCol}>
-              <Text style={[styles.categoryLabel, { color: theme.textMuted }]}>
-                {category}
-              </Text>
-              <Text style={[styles.title, { color: theme.text }]}>
-                {title}
-              </Text>
-              <Text style={[styles.statusText, { color: theme.textMuted }]}>
-                {frequency} · {itemCurrency}
-              </Text>
-            </View>
-          </View>
-
-          {/* Next Payment Card */}
-          <View style={[styles.cardBlock, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <View style={styles.priceRow}>
-              <View>
-                <Text style={[styles.cardEyebrow, { color: theme.textMuted }]}>
-                  PAYMENT / DUES
+          {/* Identity Hero Card */}
+          <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={styles.identityRow}>
+              <ItemAvatar
+                title={title}
+                type={itemType}
+                logoUrl={item.brand_logo_url}
+                domain={item.brand_domain}
+                size={46}
+                borderRadius={13}
+              />
+              <View style={styles.identityTextCol}>
+                <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+                  {title}
                 </Text>
-                <Text style={[styles.priceLarge, { color: theme.text }]}>
-                  {price}
-                </Text>
-                <Text style={[styles.dateSubtitle, { color: theme.textMuted }]}>
-                  {dueDateDisplay}
+                <Text style={[styles.subtitle, { color: theme.textMuted }]} numberOfLines={1}>
+                  {category} · {frequency}
                 </Text>
               </View>
-
-              <TouchableOpacity
-                style={[
-                  styles.paidButton,
-                  isAlreadyPaid
-                    ? { backgroundColor: '#10B981' }
-                    : { backgroundColor: theme.accent || '#D9F15D' },
-                ]}
-                onPress={handlePaid}
-                disabled={isAlreadyPaid}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name="checkmark"
-                  size={16}
-                  color={isAlreadyPaid ? '#FFFFFF' : '#17201D'}
-                />
-                <Text
-                  style={[
-                    styles.paidButtonText,
-                    { color: isAlreadyPaid ? '#FFFFFF' : '#17201D' },
-                  ]}
-                >
-                  {isAlreadyPaid ? 'Paid' : 'Mark paid'}
-                </Text>
-              </TouchableOpacity>
             </View>
+
+            <Text
+              style={[styles.priceLarge, { color: theme.text }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
+              {price}
+            </Text>
+
+            <Text
+              style={[
+                styles.dueText,
+                {
+                  color: isAlreadyPaid
+                    ? '#34C77B'
+                    : dueDateDisplay.toLowerCase().includes('overdue')
+                      ? '#FF6B2C'
+                      : theme.textMuted,
+                },
+              ]}
+            >
+              {isAlreadyPaid ? 'Paid' : dueDateDisplay}
+            </Text>
+
+            <TouchableOpacity
+              style={[
+                styles.paidButton,
+                { backgroundColor: isAlreadyPaid ? '#34C77B' : '#FF6B2C' },
+              ]}
+              onPress={handlePaid}
+              disabled={isAlreadyPaid}
+              activeOpacity={0.85}
+            >
+              <Ionicons
+                name="checkmark"
+                size={17}
+                color="#121214"
+              />
+              <Text style={styles.paidButtonText}>
+                {isAlreadyPaid ? 'Paid' : 'Mark as paid'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Details Card */}
-          <View style={[styles.cardBlock, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.cardEyebrow, { color: theme.textMuted, marginBottom: 12 }]}>
-              RECORD DETAILS
-            </Text>
+          <Text style={[styles.sectionEyebrow, { color: theme.textMuted }]}>Details</Text>
+          <View style={[styles.groupedCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             {[
-              ['Frequency', frequency],
+              ['Category', category],
+              ['Repeats', frequency],
               ['Currency', itemCurrency],
-              ['Due Date', dueDateDisplay],
-              ['Notes', item.notes || 'None recorded'],
+              ['Due date', dueDateDisplay],
+              ['Notes', item.notes || 'None'],
             ].map(([k, v], idx) => (
               <View
                 key={k}
                 style={[
                   styles.detailRow,
-                  idx > 0 ? { borderTopWidth: 1, borderTopColor: theme.line } : null,
+                  idx > 0 && { borderTopWidth: 1, borderTopColor: theme.divider },
                 ]}
               >
                 <Text style={[styles.detailKey, { color: theme.textMuted }]}>{k}</Text>
-                <Text style={[styles.detailVal, { color: theme.text }]}>{v}</Text>
+                <Text style={[styles.detailVal, { color: theme.text }]} numberOfLines={2}>
+                  {v}
+                </Text>
               </View>
             ))}
           </View>
 
-          {/* Delete Action Button */}
-          <TouchableOpacity
-            style={[styles.deleteButton, { borderColor: '#E96140' }]}
-            onPress={handleDelete}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.deleteButtonText}>Delete Item</Text>
-          </TouchableOpacity>
+          {/* Delete Action */}
+          {item.id ? (
+            <TouchableOpacity
+              style={[styles.deleteButton, { borderColor: 'rgba(255, 107, 44, 0.35)' }]}
+              onPress={handleDelete}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.deleteButtonText}>Delete item</Text>
+            </TouchableOpacity>
+          ) : null}
 
           <View style={{ height: 40 }} />
         </ScrollView>
+
+        {/* Edit Item Modal */}
+        <AddItemModal
+          visible={editVisible}
+          editingItem={item}
+          onClose={() => setEditVisible(false)}
+          onSaved={() => {
+            setEditVisible(false);
+            onClose();
+          }}
+        />
       </View>
     </Modal>
   );
@@ -191,186 +253,140 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  handleWrap: {
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 2,
+  },
+  dragHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+  },
   topBar: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
-  backBtn: {
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  circleBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  editPillBtn: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 19,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  editPillText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
   scrollContent: {
-    paddingHorizontal: 24,
-    paddingTop: 10,
+    paddingHorizontal: 18,
+    paddingTop: 6,
+  },
+  card: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 20,
+    marginBottom: 22,
   },
   identityRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 20,
     gap: 14,
-  },
-  largeLogo: {
-    width: 54,
-    height: 54,
-    borderTopLeftRadius: 18,
-    borderBottomRightRadius: 18,
-    borderTopRightRadius: 6,
-    borderBottomLeftRadius: 6,
-    backgroundColor: '#10B981',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  largeLogoText: {
-    color: '#FFFFFF',
-    fontSize: 26,
-    fontWeight: '800',
   },
   identityTextCol: {
     flex: 1,
   },
-  categoryLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 2,
-  },
   title: {
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.4,
+    fontSize: 19,
+    fontWeight: '700',
+    letterSpacing: -0.3,
     marginBottom: 2,
   },
-  statusText: {
+  subtitle: {
     fontSize: 13,
-  },
-  cardBlock: {
-    borderTopLeftRadius: 26,
-    borderBottomRightRadius: 26,
-    borderTopRightRadius: 8,
-    borderBottomLeftRadius: 8,
-    borderWidth: 1.5,
-    padding: 18,
-    marginVertical: 8,
-  },
-  priceRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  cardEyebrow: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 4,
+    fontWeight: '400',
   },
   priceLarge: {
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    marginBottom: 2,
+    fontSize: 34,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+    marginTop: 18,
   },
-  dateSubtitle: {
-    fontSize: 12,
+  dueText: {
+    fontSize: 13.5,
+    fontWeight: '500',
+    marginTop: 4,
+    marginBottom: 20,
   },
   paidButton: {
+    height: 46,
+    borderRadius: 23,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 14,
+    justifyContent: 'center',
     gap: 6,
   },
   paidButtonText: {
-    fontSize: 13,
+    color: '#121214',
+    fontSize: 14.5,
     fontWeight: '700',
+  },
+  sectionEyebrow: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginBottom: 8,
+    marginLeft: 2,
+  },
+  groupedCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+    marginBottom: 22,
   },
   detailRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 16,
   },
   detailKey: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontSize: 14.5,
+    fontWeight: '400',
   },
   detailVal: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  historyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopLeftRadius: 20,
-    borderBottomRightRadius: 20,
-    borderTopRightRadius: 6,
-    borderBottomLeftRadius: 6,
-    borderWidth: 1,
-    padding: 16,
-    marginVertical: 8,
-    gap: 12,
-  },
-  iconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  historyTextCol: {
     flex: 1,
-  },
-  historyTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 2,
-  },
-  historySubtext: {
-    fontSize: 12,
-  },
-  reminderCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopLeftRadius: 20,
-    borderBottomRightRadius: 20,
-    borderTopRightRadius: 6,
-    borderBottomLeftRadius: 6,
-    borderWidth: 1,
-    padding: 16,
-    marginVertical: 8,
-    gap: 12,
-  },
-  reminderTextCol: {
-    flex: 1,
-  },
-  reminderTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 2,
-  },
-  reminderSubtext: {
-    fontSize: 12,
-  },
-  editLink: {
-    fontSize: 13,
-    fontWeight: '700',
+    textAlign: 'right',
+    fontSize: 14.5,
+    fontWeight: '500',
   },
   deleteButton: {
     height: 48,
-    borderRadius: 14,
+    borderRadius: 24,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 16,
   },
   deleteButtonText: {
-    color: '#E96140',
-    fontSize: 14,
-    fontWeight: '700',
+    color: '#FF6B2C',
+    fontSize: 14.5,
+    fontWeight: '600',
   },
 });

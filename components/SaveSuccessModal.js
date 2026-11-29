@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 
 export default function SaveSuccessModal({
   visible,
-  title = 'Added to your LifeOS',
+  title = 'Added to DueQu',
   subtitle = "We'll keep an eye on it.",
   onComplete,
 }) {
@@ -62,8 +62,8 @@ export default function SaveSuccessModal({
             { transform: [{ scale: scaleAnim }] },
           ]}
         >
-          <View style={styles.iconCircle}>
-            <Ionicons name="checkmark" size={32} color="#128447" />
+          <View style={[styles.iconCircle, { backgroundColor: 'rgba(52, 199, 123, 0.16)' }]}>
+            <Ionicons name="checkmark" size={32} color="#34C77B" />
           </View>
           <Text style={[styles.title, { color: theme.text }]}>
             {title}

@@ -16,6 +16,10 @@ export async function createLifeItem(db, item, details = {}) {
     lifecycle_status = 'active',
     is_pinned = 0,
     is_archived = 0,
+    brand_name = null,
+    brand_domain = null,
+    brand_logo_url = null,
+    brand_source = null,
   } = item;
 
   if (!id || !user_id || !type || !title) {
@@ -30,9 +34,23 @@ export async function createLifeItem(db, item, details = {}) {
   return await withSerializedTransaction(db, async () => {
     // 1. Insert core life_item
     await db.runAsync(
-      `INSERT INTO life_items (id, user_id, type, title, category, notes, lifecycle_status, is_pinned, is_archived)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
-      [id, user_id, type, title, category, notes, lifecycle_status, is_pinned ? 1 : 0, is_archived ? 1 : 0]
+      `INSERT INTO life_items (id, user_id, type, title, category, notes, lifecycle_status, is_pinned, is_archived, brand_name, brand_domain, brand_logo_url, brand_source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+      [
+        id,
+        user_id,
+        type,
+        title,
+        category,
+        notes,
+        lifecycle_status,
+        is_pinned ? 1 : 0,
+        is_archived ? 1 : 0,
+        brand_name,
+        brand_domain,
+        brand_logo_url,
+        brand_source,
+      ]
     );
 
     // 2. Insert type-specific extension table
@@ -245,7 +263,18 @@ export async function getLifeItems(db, userId, filters = {}) {
  */
 export async function updateLifeItem(db, id, userId, updates = {}, detailUpdates = {}) {
   return await withSerializedTransaction(db, async () => {
-    const coreFields = ['title', 'category', 'notes', 'lifecycle_status', 'is_pinned', 'is_archived'];
+    const coreFields = [
+      'title',
+      'category',
+      'notes',
+      'lifecycle_status',
+      'is_pinned',
+      'is_archived',
+      'brand_name',
+      'brand_domain',
+      'brand_logo_url',
+      'brand_source',
+    ];
     const setClauses = [];
     const params = [];
 
