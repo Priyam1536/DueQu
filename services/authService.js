@@ -9,8 +9,40 @@ import {
 import * as WebBrowser
   from "expo-web-browser";
 
+import {
+  createAuthCallbackCoordinator,
+  parseAuthCallbackParams,
+} from "./authCallbackCoordinator";
+
 
 WebBrowser.maybeCompleteAuthSession();
+
+/* =====================================================
+   EXPO GO / STANDALONE REDIRECT URI & CALLBACK PARSER
+===================================================== */
+
+export function getAuthRedirectUri(path = "auth/callback") {
+  return makeRedirectUri({ path });
+}
+
+export { parseAuthCallbackParams };
+
+const callbackCoordinator = createAuthCallbackCoordinator({
+  exchangeCodeForSession: (code) => supabase.auth.exchangeCodeForSession(code),
+  setSession: (tokens) => supabase.auth.setSession(tokens),
+});
+
+export function handleAuthCallbackUrl(url) {
+  return callbackCoordinator.handleAuthCallbackUrl(url);
+}
+
+export function isOAuthFlowActive() {
+  return callbackCoordinator.isOAuthFlowActive();
+}
+
+export function clearAuthCallbackCache() {
+  callbackCoordinator.clearCache();
+}
 
 
 /* =====================================================
@@ -40,7 +72,7 @@ export async function signUpWithEmail({
     throw new Error('Please enter a password.');
   }
 
-  const redirectTo = 'lifeos://auth/callback';
+  const redirectTo = getAuthRedirectUri("auth/callback");
 
   const { data, error } = await supabase.auth.signUp({
     email: cleanEmail,
@@ -127,179 +159,34 @@ export async function signInWithEmail({
 
 
 /* =====================================================
-   GOOGLE
+   GOOGLE & APPLE OAUTH (SINGLE-FLIGHT PKCE)
 ===================================================== */
 
-export async function signInWithGoogle() {
+async function signInWithOAuthProvider(provider, providerLabel) {
+  const redirectTo = getAuthRedirectUri("auth/callback");
 
-  const redirectTo =
-    makeRedirectUri({
-      scheme: "lifeos",
-
-      path: "auth/callback",
-    });
-
-
-  const {
-    data,
-    error,
-  } =
-    await supabase.auth.signInWithOAuth({
-
-      provider: "google",
-
-      options: {
-        redirectTo,
-
-        skipBrowserRedirect: true,
-      },
-    });
-
-
-  if (error) {
-    throw error;
-  }
-
-
-  if (!data?.url) {
-    throw new Error(
-      "Supabase did not return a Google login URL."
-    );
-  }
-
-
-  const result =
-    await WebBrowser.openAuthSessionAsync(
-      data.url,
-      redirectTo
-    );
-
-
-  if (
-    result.type !==
-    "success"
-  ) {
-
-    if (
-      result.type ===
-      "cancel"
-    ) {
-      return null;
-    }
-
-
-    throw new Error(
-      "Google sign in was cancelled."
-    );
-  }
-
-
-  const callbackUrl =
-    result.url;
-
-
-  const parsed =
-    new URL(callbackUrl);
-
-
-  const code =
-    parsed.searchParams.get(
-      "code"
-    );
-
-
-  if (!code) {
-
-    const errorDescription =
-      parsed.searchParams.get(
-        "error_description"
-      );
-
-
-    throw new Error(
-      errorDescription ||
-      "Google authentication did not return an authorization code."
-    );
-  }
-
-
-  const {
-    data:
-      sessionData,
-    error:
-      sessionError,
-  } =
-    await supabase.auth.exchangeCodeForSession(
-      code
-    );
-
-
-  if (sessionError) {
-    throw sessionError;
-  }
-
-
-  return sessionData;
+  return callbackCoordinator.runOAuthBrowserFlow({
+    providerLabel,
+    redirectTo,
+    startOAuth: () =>
+      supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+        },
+      }),
+    openAuthSession: (authUrl, returnUrl) =>
+      WebBrowser.openAuthSessionAsync(authUrl, returnUrl),
+  });
 }
 
+export function signInWithGoogle() {
+  return signInWithOAuthProvider("google", "Google");
+}
 
-/* =====================================================
-   APPLE
-===================================================== */
-
-export async function signInWithApple() {
-  const redirectTo = makeRedirectUri({
-    scheme: "lifeos",
-    path: "auth/callback",
-  });
-
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "apple",
-    options: {
-      redirectTo,
-      skipBrowserRedirect: true,
-    },
-  });
-
-  if (error) {
-    throw error;
-  }
-
-  if (!data?.url) {
-    throw new Error("Supabase did not return an Apple login URL.");
-  }
-
-  const result = await WebBrowser.openAuthSessionAsync(
-    data.url,
-    redirectTo
-  );
-
-  if (result.type !== "success") {
-    if (result.type === "cancel") {
-      return null;
-    }
-    throw new Error("Apple sign in was cancelled.");
-  }
-
-  const callbackUrl = result.url;
-  const parsed = new URL(callbackUrl);
-  const code = parsed.searchParams.get("code");
-
-  if (!code) {
-    const errorDescription = parsed.searchParams.get("error_description");
-    throw new Error(
-      errorDescription || "Apple authentication did not return an authorization code."
-    );
-  }
-
-  const { data: sessionData, error: sessionError } =
-    await supabase.auth.exchangeCodeForSession(code);
-
-  if (sessionError) {
-    throw sessionError;
-  }
-
-  return sessionData;
+export function signInWithApple() {
+  return signInWithOAuthProvider("apple", "Apple");
 }
 
 
@@ -386,12 +273,7 @@ export async function sendPasswordResetEmail(
   }
 
 
-  const redirectTo =
-    makeRedirectUri({
-      scheme: "lifeos",
-
-      path: "auth/reset-password",
-    });
+  const redirectTo = getAuthRedirectUri("auth/reset-password");
 
 
   const {
@@ -418,6 +300,14 @@ export async function sendPasswordResetEmail(
 export async function updatePassword(
   password
 ) {
+  if (!password || password.length < 6) {
+    throw new Error("Password must be at least 6 characters long.");
+  }
+
+  const currentSession = await getSession();
+  if (!currentSession?.access_token || !currentSession?.user) {
+    throw new Error("A valid password recovery session is required. Please open the reset link again.");
+  }
 
   const {
     data,

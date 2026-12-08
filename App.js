@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -57,14 +57,73 @@ export default function App() {
 
 function AppContent() {
   const { theme, isDark } = useTheme();
-  const { loading: authLoading, isAuthenticated } = useAuth();
+  const { loading: authLoading, isAuthenticated, recoveryMode, clearRecoveryMode } = useAuth();
 
   const [screen, setScreen] = useState('splash');
   const [mainScreen, setMainScreen] = useState('home');
   const [addModalVisible, setAddModalVisible] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
+  const [onboardingLoading, setOnboardingLoading] = useState(true);
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
+
+  // Load persisted onboarding completion flag (never used as proof of authentication)
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem('lifeos-onboarding-complete')
+      .then((val) => {
+        if (mounted) {
+          setHasCompletedOnboarding(val === 'true');
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) {
+          setOnboardingLoading(false);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Route from splash once BOTH authLoading and onboardingLoading settle
+  useEffect(() => {
+    if (!splashDone || authLoading || onboardingLoading || screen !== 'splash') {
+      return;
+    }
+    if (recoveryMode && isAuthenticated) {
+      setScreen('forgot');
+    } else if (isAuthenticated) {
+      setMainScreen('home');
+      setScreen('main');
+    } else if (!hasCompletedOnboarding) {
+      setScreen('onboarding');
+    } else {
+      setScreen('login');
+    }
+  }, [splashDone, authLoading, onboardingLoading, screen, recoveryMode, isAuthenticated, hasCompletedOnboarding]);
+
+  // Route incoming password recovery or authenticated deep links from any pre-main screen
+  useEffect(() => {
+    if (authLoading) return;
+    if (recoveryMode && isAuthenticated && screen !== 'forgot') {
+      setScreen('forgot');
+    } else if (isAuthenticated && (screen === 'login' || screen === 'signup')) {
+      setMainScreen('home');
+      setScreen('main');
+    }
+  }, [authLoading, recoveryMode, isAuthenticated, screen]);
+
+  // Enforce authenticated session for protected main screens (handles sign-out & expiration)
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated && screen === 'main') {
+      setAddModalVisible(false);
+      setScreen('login');
+    }
+  }, [authLoading, isAuthenticated, screen]);
 
   /* Loading State */
-  if (authLoading && screen === 'login') {
+  if ((authLoading || onboardingLoading) && (screen === 'login' || screen === 'main' || (screen === 'splash' && splashDone))) {
     return <View style={[styles.loadingScreen, { backgroundColor: theme.background }]} />;
   }
 
@@ -73,7 +132,7 @@ function AppContent() {
     return (
       <View style={styles.appContainer}>
         <StatusBar style="light" backgroundColor="#06172d" translucent />
-        <SplashScreen onFinish={() => setScreen('onboarding')} />
+        <SplashScreen onFinish={() => setSplashDone(true)} />
       </View>
     );
   }
@@ -84,7 +143,8 @@ function AppContent() {
       <View style={styles.appContainer}>
         <OnboardingScreen
           onFinish={() => {
-            if (isAuthenticated) {
+            setHasCompletedOnboarding(true);
+            if (authLoading || isAuthenticated) {
               setMainScreen('home');
               setScreen('main');
             } else {
@@ -100,17 +160,10 @@ function AppContent() {
   if (screen === 'login') {
     return (
       <LoginScreen
-        onBack={() => {
-          setMainScreen('home');
-          setScreen('main');
-        }}
+        onBack={() => setScreen('onboarding')}
         onSignUp={() => setScreen('signup')}
         onForgotPassword={() => setScreen('forgot')}
         onLogin={() => {
-          setMainScreen('home');
-          setScreen('main');
-        }}
-        onGuestLogin={() => {
           setMainScreen('home');
           setScreen('main');
         }}
@@ -132,15 +185,26 @@ function AppContent() {
     );
   }
 
-  /* FORGOT PASSWORD */
+  /* FORGOT PASSWORD / RECOVERY */
   if (screen === 'forgot') {
     return (
-      <ForgotPasswordScreen onBack={() => setScreen('login')} />
+      <ForgotPasswordScreen
+        recoveryMode={recoveryMode && isAuthenticated}
+        onBack={() => {
+          clearRecoveryMode();
+          setScreen(isAuthenticated ? 'main' : 'login');
+        }}
+        onResetComplete={() => {
+          clearRecoveryMode();
+          setMainScreen('home');
+          setScreen(isAuthenticated ? 'main' : 'login');
+        }}
+      />
     );
   }
 
-  /* MAIN APP */
-  if (screen === 'main') {
+  /* MAIN APP (Protected: requires valid authenticated Supabase session) */
+  if (screen === 'main' && isAuthenticated) {
     return (
       <MainShell theme={theme} isDark={isDark}>
         {/* Active Screen */}

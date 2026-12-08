@@ -42,7 +42,7 @@ const GOOGLE_ICON = require("../../assets/google.png");
 
 export default function SignupScreen({ onLogin, onSuccess, onBack }) {
   const insets = useSafeAreaInsets();
-  const { setActiveUserProfile } = useAuth() || {};
+  const { commitAuthenticatedSession } = useAuth() || {};
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -137,33 +137,34 @@ export default function SignupScreen({ onLogin, onSuccess, onBack }) {
         currency: selectedCountry.currency,
       });
 
-      const registeredUserId = authResult?.user?.id || 'user-' + Date.now();
-      const userPayload = {
-        id: registeredUserId,
-        email: cleanEmail,
-        user_metadata: {
-          full_name: cleanName,
-          name: cleanName,
-          country: selectedCountry.name,
-          country_code: selectedCountry.code,
-          default_currency: selectedCountry.currency,
-          currency: selectedCountry.currency,
-          created_at: new Date().toISOString(),
-        },
-      };
+      if (authResult?.session && authResult?.user) {
+        const committed = commitAuthenticatedSession
+          ? await commitAuthenticatedSession(authResult.session)
+          : false;
+        if (!committed) {
+          Alert.alert("Session error", "Could not establish a valid session. Please sign in.");
+          onLogin?.();
+          return;
+        }
 
-      if (setActiveUserProfile) {
-        await setActiveUserProfile(userPayload);
+        await AsyncStorage.setItem('@lifeos_default_currency', selectedCountry.currency);
+        await AsyncStorage.setItem('@lifeos_default_region', selectedCountry.code);
+
+        Alert.alert(
+          "Account created!",
+          `Welcome to LifeOS! Country set to ${selectedCountry.name} (${selectedCountry.currency} ${selectedCountry.symbol}).`,
+          [{ text: "Continue", onPress: () => onSuccess?.() }]
+        );
+      } else {
+        await AsyncStorage.setItem('@lifeos_default_currency', selectedCountry.currency);
+        await AsyncStorage.setItem('@lifeos_default_region', selectedCountry.code);
+
+        Alert.alert(
+          "Verify your email",
+          `We sent a confirmation link to ${cleanEmail}. Please confirm your email, then sign in.`,
+          [{ text: "Go to Sign In", onPress: () => onLogin?.() }]
+        );
       }
-
-      await AsyncStorage.setItem('@lifeos_default_currency', selectedCountry.currency);
-      await AsyncStorage.setItem('@lifeos_default_region', selectedCountry.code);
-
-      Alert.alert(
-        "Account created!",
-        `Welcome to LifeOS! Country set to ${selectedCountry.name} (${selectedCountry.currency} ${selectedCountry.symbol}).`,
-        [{ text: "Continue", onPress: () => onSuccess?.() }]
-      );
     } catch (error) {
       console.error("Sign up error:", error);
       Alert.alert(
@@ -182,7 +183,17 @@ export default function SignupScreen({ onLogin, onSuccess, onBack }) {
     if (socialLoading) return;
     try {
       setSocialLoading("google");
-      await signInWithGoogle();
+      const sessionData = await signInWithGoogle();
+      if (!sessionData?.session) {
+        return;
+      }
+      const committed = commitAuthenticatedSession
+        ? await commitAuthenticatedSession(sessionData.session)
+        : false;
+      if (!committed) {
+        Alert.alert("Session error", "Could not establish a valid Google session. Please try again.");
+        return;
+      }
       onSuccess?.();
     } catch (error) {
       console.error("Google sign in error:", error);
@@ -202,7 +213,17 @@ export default function SignupScreen({ onLogin, onSuccess, onBack }) {
     if (socialLoading) return;
     try {
       setSocialLoading("apple");
-      await signInWithApple();
+      const sessionData = await signInWithApple();
+      if (!sessionData?.session) {
+        return;
+      }
+      const committed = commitAuthenticatedSession
+        ? await commitAuthenticatedSession(sessionData.session)
+        : false;
+      if (!committed) {
+        Alert.alert("Session error", "Could not establish a valid Apple session. Please try again.");
+        return;
+      }
       onSuccess?.();
     } catch (error) {
       console.error("Apple sign in error:", error);

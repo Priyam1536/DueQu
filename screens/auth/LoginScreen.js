@@ -47,7 +47,7 @@ export default function LoginScreen({
   onBack,
 }) {
   const insets = useSafeAreaInsets();
-  const { setActiveUserProfile } = useAuth() || {};
+  const { commitAuthenticatedSession } = useAuth() || {};
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -84,8 +84,20 @@ export default function LoginScreen({
         password,
       });
 
-      if (authResult?.user && setActiveUserProfile) {
-        await setActiveUserProfile(authResult.user);
+      if (!authResult?.session || !authResult?.user) {
+        Alert.alert(
+          "Verification required",
+          "Please confirm your email address before signing in."
+        );
+        return;
+      }
+
+      const committed = commitAuthenticatedSession
+        ? await commitAuthenticatedSession(authResult.session)
+        : false;
+      if (!committed) {
+        Alert.alert("Session error", "Could not establish a valid session. Please try again.");
+        return;
       }
       onLogin?.();
     } catch (error) {
@@ -106,7 +118,17 @@ export default function LoginScreen({
     if (socialLoading) return;
     try {
       setSocialLoading("google");
-      await signInWithGoogle();
+      const sessionData = await signInWithGoogle();
+      if (!sessionData?.session) {
+        return;
+      }
+      const committed = commitAuthenticatedSession
+        ? await commitAuthenticatedSession(sessionData.session)
+        : false;
+      if (!committed) {
+        Alert.alert("Session error", "Could not establish a valid Google session. Please try again.");
+        return;
+      }
       onLogin?.();
     } catch (error) {
       console.error("Google sign in error:", error);
@@ -126,7 +148,17 @@ export default function LoginScreen({
     if (socialLoading) return;
     try {
       setSocialLoading("apple");
-      await signInWithApple();
+      const sessionData = await signInWithApple();
+      if (!sessionData?.session) {
+        return;
+      }
+      const committed = commitAuthenticatedSession
+        ? await commitAuthenticatedSession(sessionData.session)
+        : false;
+      if (!committed) {
+        Alert.alert("Session error", "Could not establish a valid Apple session. Please try again.");
+        return;
+      }
       onLogin?.();
     } catch (error) {
       console.error("Apple sign in error:", error);

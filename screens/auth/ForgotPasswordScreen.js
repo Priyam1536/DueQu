@@ -24,17 +24,24 @@ import Svg, {
   Rect,
   Stop,
 } from "react-native-svg";
-import { sendPasswordResetEmail } from "../../services/authService";
+import { sendPasswordResetEmail, updatePassword } from "../../services/authService";
 import { authTokens } from "../../theme/authTokens";
+import { useAuth } from "../../context/AuthContext";
 
 const { width } = Dimensions.get("window");
 
-export default function ForgotPasswordScreen({ onBack }) {
+export default function ForgotPasswordScreen({ onBack, recoveryMode = false, onResetComplete }) {
   const insets = useSafeAreaInsets();
+  const { isAuthenticated } = useAuth() || {};
   const [email, setEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [passwordUpdated, setPasswordUpdated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
+  const [confirmFocused, setConfirmFocused] = useState(false);
 
   const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
@@ -58,6 +65,40 @@ export default function ForgotPasswordScreen({ onBack }) {
       Alert.alert(
         "Couldn't send reset email",
         error?.message || "Please check your email and try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdatePassword = async () => {
+    if (!isAuthenticated) {
+      Alert.alert(
+        "Session expired",
+        "Your password reset link is invalid or expired. Please request a new reset email."
+      );
+      return;
+    }
+
+    if (!newPassword || newPassword.length < 6) {
+      Alert.alert("Password too short", "Password must be at least 6 characters long.");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      Alert.alert("Passwords do not match", "Please make sure both passwords match.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+      await updatePassword(newPassword);
+      setPasswordUpdated(true);
+    } catch (error) {
+      console.error("Update password error:", error);
+      Alert.alert(
+        "Couldn't update password",
+        error?.message || "Please request a new reset link and try again."
       );
     } finally {
       setLoading(false);
@@ -169,7 +210,148 @@ export default function ForgotPasswordScreen({ onBack }) {
             </Pressable>
           </View>
 
-          {!sent ? (
+          {recoveryMode ? (
+            passwordUpdated ? (
+              <View style={styles.successBlock}>
+                <View style={styles.successIconWrapper}>
+                  <Ionicons name="checkmark-circle-outline" size={38} color="#0B1425" />
+                </View>
+                <Text style={styles.successTitle}>Password updated</Text>
+                <Text style={styles.successSubtitle}>
+                  Your password has been changed successfully.
+                </Text>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.primaryBtn,
+                    { opacity: pressed ? 0.9 : 1, width: "100%", marginTop: 24 },
+                  ]}
+                  onPress={onResetComplete || onBack}
+                >
+                  <Text style={styles.primaryBtnText}>Continue</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={styles.mainBlock}>
+                <View style={styles.headingSection}>
+                  <Text style={styles.titleText}>Set new password</Text>
+                  <Text style={styles.subtitleText}>
+                    Enter a new password (at least 6 characters) for your account.
+                  </Text>
+                </View>
+
+                <View style={styles.inputWrapper}>
+                  <View
+                    style={[
+                      styles.inputShell,
+                      isFocused ? styles.inputShellFocused : styles.inputShellUnfocused,
+                    ]}
+                  >
+                    {isFocused && (
+                      <LinearGradient
+                        colors={authTokens.colors.inputFocusRing}
+                        locations={authTokens.colors.inputFocusRingLocations}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={StyleSheet.absoluteFill}
+                        pointerEvents="none"
+                      />
+                    )}
+                    <View
+                      style={[
+                        styles.inputInner,
+                        isFocused ? styles.inputInnerActive : styles.inputInnerInactive,
+                      ]}
+                    >
+                      <View style={styles.inputIconContainer}>
+                        <Ionicons name="lock-closed-outline" size={20} color="#111820" />
+                      </View>
+                      <TextInput
+                        style={styles.textInput}
+                        placeholder="New password"
+                        placeholderTextColor="#92939A"
+                        value={newPassword}
+                        onChangeText={setNewPassword}
+                        secureTextEntry={!showNewPassword}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        onFocus={() => setIsFocused(true)}
+                        onBlur={() => setIsFocused(false)}
+                      />
+                      <Pressable
+                        onPress={() => setShowNewPassword((v) => !v)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      >
+                        <Ionicons
+                          name={showNewPassword ? "eye-off-outline" : "eye-outline"}
+                          size={19}
+                          color="#64748B"
+                        />
+                      </Pressable>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={[styles.inputWrapper, { marginTop: 12 }]}>
+                  <View
+                    style={[
+                      styles.inputShell,
+                      confirmFocused ? styles.inputShellFocused : styles.inputShellUnfocused,
+                    ]}
+                  >
+                    {confirmFocused && (
+                      <LinearGradient
+                        colors={authTokens.colors.inputFocusRing}
+                        locations={authTokens.colors.inputFocusRingLocations}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={StyleSheet.absoluteFill}
+                        pointerEvents="none"
+                      />
+                    )}
+                    <View
+                      style={[
+                        styles.inputInner,
+                        confirmFocused ? styles.inputInnerActive : styles.inputInnerInactive,
+                      ]}
+                    >
+                      <View style={styles.inputIconContainer}>
+                        <Ionicons name="lock-closed-outline" size={20} color="#111820" />
+                      </View>
+                      <TextInput
+                        style={styles.textInput}
+                        placeholder="Confirm new password"
+                        placeholderTextColor="#92939A"
+                        value={confirmPassword}
+                        onChangeText={setConfirmPassword}
+                        secureTextEntry={!showNewPassword}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        onFocus={() => setConfirmFocused(true)}
+                        onBlur={() => setConfirmFocused(false)}
+                      />
+                    </View>
+                  </View>
+                </View>
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.primaryBtn,
+                    { opacity: pressed || loading ? 0.9 : 1 },
+                  ]}
+                  onPress={handleUpdatePassword}
+                  disabled={loading}
+                  accessibilityRole="button"
+                  accessibilityLabel="Update password"
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <Text style={styles.primaryBtnText}>Update password</Text>
+                  )}
+                </Pressable>
+              </View>
+            )
+          ) : !sent ? (
             <View style={styles.mainBlock}>
               {/* Heading & Subtitle */}
               <View style={styles.headingSection}>
