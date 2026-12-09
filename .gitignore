@@ -42,6 +42,20 @@ yarn-error.*
 # generated native folders
 /ios
 /android
-/package-lock.json
-/package.json
+
+# Temporary SQLite test databases
+tests/*.db
+tests/*.db-shm
+tests/*.db-wal
+
+# Internal planning and audit documents
+LIFEOS_CLOUD_MIGRATION_MASTER_PLAN.md
+LIFEOS_COMPLETE_TECHNICAL_AUDIT.md
+LIFEOS_NOTIFICATION_READINESS_AUDIT.md
+LIFEOS_V1_FUNCTIONAL_VERIFICATION.md
+
+# Local AI development tools (keep out of GitHub)
+.agents/
+.codex/
+.gemini/
 

@@ -1,19 +1,12 @@
 {
   "expo": {
-    "name": "LifeOS",
-    "slug": "lifeos",
+    "name": "DueQu",
+    "slug": "duequ",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "scheme": "lifeos",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff",
-      "newArchEnabled": true
-    },
+    "scheme": "duequ",
     "ios": {
       "supportsTablet": true
     },
@@ -22,17 +15,33 @@
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": false,
-      "package": "com.anonymous.lifeos"
+      "package": "com.duequ.app"
     },
     "web": {
       "favicon": "./assets/icon.png"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "backgroundColor": "#ffffff",
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
+      ],
       "@react-native-community/datetimepicker",
       "expo-sqlite",
       "expo-web-browser",
-      "expo-secure-store"
-    ]
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "c106660c-4450-4bd2-8321-2cfdd2c77678"
+      }
+    },
+    "owner": "priyamsharma"
   }
 }

@@ -1,82 +1,93 @@
+import { colors, spacing, radius, typography } from './tokens.js';
+
 export const lightTheme = {
-  mode: "light",
+  mode: 'light',
+  isDark: false,
 
-  background: "#F8F7FF",
-  backgroundSecondary: "#F0ECFA",
+  background: colors.light.bg,
+  surface: colors.light.surface,
+  surfaceSoft: colors.light.surfaceSoft,
+  surfaceCard: colors.light.surfaceCard,
 
-  surface: "#FFFFFF",
-  surfaceSoft: "#EFEBF8",
-  surfaceGlass:
-    "rgba(255,255,255,0.68)",
+  text: colors.light.text,
+  textSecondary: colors.light.textSecondary,
+  textMuted: colors.light.textMuted,
 
-  text: "#111118",
-  textSecondary: "#716B7D",
-  textMuted: "#A29BAC",
+  primary: colors.coral,
+  primaryDark: colors.coralDark,
+  primarySoft: colors.coralSoft,
 
-  primary: "#6845E8",
-  primarySoft:
-    "rgba(104,69,232,0.10)",
+  accent: colors.coral,
+  accentDark: colors.coralDark,
+  accentText: '#121214',
 
-  border: "#E2DDE9",
-  divider: "#E6E1EC",
+  border: colors.light.border,
+  borderSubtle: colors.light.borderSubtle,
+  line: colors.light.line,
+  divider: colors.light.divider,
 
-  danger: "#E65D61",
-  warning: "#E6A23A",
-  success: "#35A876",
+  danger: '#FF6B2C',
+  warning: '#F59E0B',
+  success: '#34C77B',
+  indigo: '#7C6BF2',
 
-  navBackground:
-    "rgba(248,247,255,0.90)",
+  navBackground: colors.light.navBg,
+  navBorder: colors.light.navBorder,
+  shadow: colors.light.shadow,
 
-  navBorder:
-    "rgba(220,214,232,0.72)",
+  dualTone: colors.dualTone.light,
+  dualToneLocations: colors.dualTone.lightLocations,
 
-  shadow: "#5D4A82",
-
-  blobOne:
-    "rgba(180,158,255,0.20)",
-
-  blobTwo:
-    "rgba(147,121,245,0.11)",
+  heroCard: colors.heroCard,
+  category: colors.category,
+  spacing,
+  radius,
+  typography,
 };
-
 
 export const darkTheme = {
-  mode: "dark",
+  mode: 'dark',
+  isDark: true,
 
-  background: "#111015",
-  backgroundSecondary: "#191720",
+  background: colors.dark.bg,
+  surface: colors.dark.surface,
+  surfaceSoft: colors.dark.surfaceSoft,
+  surfaceCard: colors.dark.surfaceCard,
 
-  surface: "#1D1A24",
-  surfaceSoft: "#26222F",
-  surfaceGlass:
-    "rgba(31,29,39,0.76)",
+  text: colors.dark.text,
+  textSecondary: colors.dark.textSecondary,
+  textMuted: colors.dark.textMuted,
 
-  text: "#F7F5FA",
-  textSecondary: "#AAA4B5",
-  textMuted: "#7E788A",
+  primary: colors.coral,
+  primaryDark: colors.coralDark,
+  primarySoft: colors.coralSoft,
 
-  primary: "#967BFF",
-  primarySoft:
-    "rgba(150,123,255,0.14)",
+  accent: colors.coral,
+  accentDark: colors.coralDark,
+  accentText: '#121214',
 
-  border: "#302C38",
-  divider: "#2A2732",
+  border: colors.dark.border,
+  borderSubtle: colors.dark.borderSubtle,
+  line: colors.dark.line,
+  divider: colors.dark.divider,
 
-  danger: "#F47C7C",
-  warning: "#F0B35B",
-  success: "#4AC894",
+  danger: '#FF6B2C',
+  warning: '#F59E0B',
+  success: '#34C77B',
+  indigo: '#7C6BF2',
 
-  navBackground:
-    "rgba(19,18,24,0.90)",
+  navBackground: colors.dark.navBg,
+  navBorder: colors.dark.navBorder,
+  shadow: colors.dark.shadow,
 
-  navBorder:
-    "rgba(57,53,68,0.82)",
+  dualTone: colors.dualTone.dark,
+  dualToneLocations: colors.dualTone.darkLocations,
 
-  shadow: "#000000",
-
-  blobOne:
-    "rgba(102,79,191,0.16)",
-
-  blobTwo:
-    "rgba(130,100,230,0.08)",
+  heroCard: colors.heroCard,
+  category: colors.category,
+  spacing,
+  radius,
+  typography,
 };
+
+export default { lightTheme, darkTheme };

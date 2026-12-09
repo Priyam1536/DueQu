@@ -1,201 +1,170 @@
-import React from "react";
-
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-
-import {
-  Ionicons,
-} from "@expo/vector-icons";
-
-
-const items = [
-  {
-    id: "home",
-    label: "Home",
-    icon: "home-outline",
-    activeIcon: "home",
-  },
-
-  {
-    id: "timeline",
-    label: "Timeline",
-    icon: "calendar-outline",
-    activeIcon: "calendar",
-  },
-
-  {
-    id: "profile",
-    label: "Profile",
-    icon: "person-outline",
-    activeIcon: "person",
-  },
-];
-
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../context/ThemeContext';
 
 export default function BottomNavigation({
   active,
+  current,
   setScreen,
-  theme,
+  go,
+  onAdd,
+  theme: propTheme,
 }) {
+  const { theme: contextTheme, isDark } = useTheme();
+  const theme = propTheme || contextTheme;
+  const insets = useSafeAreaInsets();
+
+  const activeTab = active || current || 'home';
+  const handleNav = go || setScreen || (() => {});
+
+  const leftTabs = [
+    { id: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
+    { id: 'items', label: 'Items', icon: 'layers-outline', activeIcon: 'layers' },
+  ];
+
+  const rightTabs = [
+    { id: 'calendar', label: 'Calendar', icon: 'calendar-outline', activeIcon: 'calendar' },
+    { id: 'space', label: 'My Space', icon: 'person-outline', activeIcon: 'person' },
+  ];
+
+  const renderTab = (tab) => {
+    const isActive =
+      activeTab === tab.id ||
+      (tab.id === 'space' && (activeTab === 'profile' || activeTab === 'settings')) ||
+      (tab.id === 'calendar' && activeTab === 'timeline');
+
+    const activeColor = '#FF6B2C';
+    const inactiveColor = isDark ? '#8E929B' : '#7E828C';
+
+    return (
+      <TouchableOpacity
+        key={tab.id}
+        style={styles.tabItem}
+        onPress={() => handleNav(tab.id)}
+        activeOpacity={0.7}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: isActive }}
+      >
+        <Ionicons
+          name={isActive ? tab.activeIcon : tab.icon}
+          size={21}
+          color={isActive ? activeColor : inactiveColor}
+        />
+        <Text
+          style={[
+            styles.tabLabel,
+            {
+              color: isActive ? activeColor : inactiveColor,
+              fontWeight: isActive ? '600' : '500',
+            },
+          ]}
+          numberOfLines={1}
+        >
+          {tab.label}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <View
       style={[
-        styles.container,
-        {
-          backgroundColor:
-            theme.navBackground,
-
-          borderColor:
-            theme.navBorder,
-
-          shadowColor:
-            theme.shadow,
-        },
+        styles.wrapper,
+        { bottom: Math.max(insets.bottom, Platform.OS === 'android' ? 14 : 18) },
       ]}
+      pointerEvents="box-none"
     >
+      <View
+        style={[
+          styles.pillBar,
+          {
+            backgroundColor: isDark ? '#1C1D21' : '#FFFFFF',
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(18, 19, 22, 0.08)',
+          },
+        ]}
+      >
+        {leftTabs.map(renderTab)}
 
-      {items.map((item) => {
-
-        const activeItem =
-          active === item.id;
-
-
-        return (
-          <Pressable
-            key={item.id}
-            style={styles.item}
-            onPress={() =>
-              setScreen(item.id)
-            }
+        {/* Center Add Button — Squircle orange badge + Add label */}
+        <TouchableOpacity
+          style={styles.addSlot}
+          onPress={() => (onAdd ? onAdd() : handleNav('add'))}
+          activeOpacity={0.8}
+          accessibilityLabel="Add New Item"
+          accessibilityRole="button"
+        >
+          <View style={styles.addBadge}>
+            <Ionicons name="add" size={22} color="#121214" />
+          </View>
+          <Text
+            style={[
+              styles.tabLabel,
+              {
+                color: isDark ? '#FFFFFF' : '#121316',
+                fontWeight: '600',
+              },
+            ]}
+            numberOfLines={1}
           >
+            Add
+          </Text>
+        </TouchableOpacity>
 
-            <Ionicons
-              name={
-                activeItem
-                  ? item.activeIcon
-                  : item.icon
-              }
-              size={
-                activeItem
-                  ? 21
-                  : 20
-              }
-              color={
-                activeItem
-                  ? theme.primary
-                  : theme.textMuted
-              }
-            />
-
-
-            <Text
-              style={[
-                styles.label,
-                {
-                  color:
-                    activeItem
-                      ? theme.primary
-                      : theme.textMuted,
-                },
-              ]}
-            >
-              {item.label}
-            </Text>
-
-
-            {activeItem && (
-              <View
-                style={[
-                  styles.activeLine,
-                  {
-                    backgroundColor:
-                      theme.primary,
-                  },
-                ]}
-              />
-            )}
-
-          </Pressable>
-        );
-
-      })}
-
+        {rightTabs.map(renderTab)}
+      </View>
     </View>
   );
 }
 
-
-const styles =
-  StyleSheet.create({
-
-    container: {
-      position: "absolute",
-
-      left: 24,
-      right: 24,
-      bottom: 14,
-
-      height: 61,
-
-      borderRadius: 24,
-
-      borderWidth: 1,
-
-      flexDirection: "row",
-
-      alignItems: "center",
-
-      paddingHorizontal: 4,
-
-      shadowOpacity: 0.08,
-      shadowRadius: 15,
-
-      shadowOffset: {
-        width: 0,
-        height: 7,
-      },
-
-      elevation: 6,
-    },
-
-
-    item: {
-      flex: 1,
-
-      height: 60,
-
-      alignItems: "center",
-
-      justifyContent: "center",
-
-      position: "relative",
-    },
-
-
-    label: {
-      marginTop: 4,
-
-      fontSize: 9.5,
-
-      fontWeight: "600",
-    },
-
-
-    activeLine: {
-      position: "absolute",
-
-      bottom: 3,
-
-      width: 18,
-
-      height: 3,
-
-      borderRadius: 3,
-    },
-
-  });
+const styles = StyleSheet.create({
+  wrapper: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+    zIndex: 100,
+  },
+  pillBar: {
+    width: '100%',
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 10,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  tabItem: {
+    flex: 1,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  addSlot: {
+    flex: 1,
+    height: 54,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  addBadge: {
+    width: 34,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: '#FF6B2C',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabLabel: {
+    fontSize: 10.5,
+    letterSpacing: 0.1,
+  },
+});

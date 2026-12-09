@@ -1,28 +1,92 @@
-export const onboardingData = [
+export const ONBOARDING_SLIDES = [
   {
-    id: "slide-1",
-    type: "ownership",
-
-    titleFirst: "One app for",
-    titleAccent: "everything",
-    titleLast: "you own",
+    id: 'slide-1',
+    headline: ['YOUR', 'LIFE.', 'ONE', 'PLACE.'],
+    headlineSizeRatio: 0.158, // ~62px on 390w
+    headlineSizeCap: 66,
+    headlineSizeMin: 48,
+    supportingTextParts: [
+      { text: 'Everything important, finally organised. Meet ' },
+      { text: 'LIFO', highlight: true },
+      { text: ', your new everyday companion.' },
+    ],
+    bg: '#053f43',
+    headlineColor: '#e5ff18',
+    supportingTextColor: '#fff2e3',
+    highlightColor: '#D9FF24',
+    buttonBg: '#fff2e3',
+    buttonTextColor: '#073b3f',
+    buttonText: 'Next',
+    skipColor: '#fff2e3',
+    statusBarStyle: 'light',
+    image: require('../../assets/onboarding/onboarding-welcome.png'),
+    imageRatio: 1278 / 1231, // width / height
+    artWidthPercent: 1.08,
   },
-
   {
-    id: "slide-2",
-    type: "reminders",
-
-    titleFirst: "Never miss",
-    titleAccent: "what matters.",
-    titleLast: "",
+    id: 'slide-2',
+    headline: ['TOO', 'MANY', 'THINGS.', 'ONE SMART', 'SPACE.'],
+    headlineSizeRatio: 0.124, // ~48px on 390w
+    headlineSizeCap: 52,
+    headlineSizeMin: 38,
+    supportingTextParts: [
+      { text: "Subscriptions, bills, EMIs, insurance and warranties. Keep life's essentials together." },
+    ],
+    bg: '#fff2e3',
+    headlineColor: '#073b3f',
+    supportingTextColor: '#073b3f',
+    highlightColor: '#073b3f',
+    buttonBg: '#073f43',
+    buttonTextColor: '#fff2e3',
+    buttonText: 'Next',
+    skipColor: '#073b3f',
+    statusBarStyle: 'dark',
+    image: require('../../assets/onboarding/onboarding-organise.png'),
+    imageRatio: 1.0,
+    artWidthPercent: 1.12,
   },
-
   {
-    id: "slide-3",
-    type: "control",
-
-    titleFirst: "Made for",
-    titleAccent: "",
-    titleLast: "people like you.",
+    id: 'slide-3',
+    headline: ['NEVER', 'MISS', 'WHAT', 'MATTERS.'],
+    headlineSizeRatio: 0.158, // Equal to slide 1
+    headlineSizeCap: 66,
+    headlineSizeMin: 48,
+    supportingTextParts: [
+      { text: 'Stay ahead of upcoming payments, renewals and important dates. LiFO keeps you in the loop.' },
+    ],
+    bg: '#7cebcf',
+    headlineColor: '#073b3f',
+    supportingTextColor: '#073b3f',
+    highlightColor: '#073b3f',
+    buttonBg: '#073f43',
+    buttonTextColor: '#fff2e3',
+    buttonText: 'Next',
+    skipColor: '#073b3f',
+    statusBarStyle: 'dark',
+    image: require('../../assets/onboarding/onboarding-reminders.png'),
+    imageRatio: 1.0,
+    artWidthPercent: 1.14,
+  },
+  {
+    id: 'slide-4',
+    headline: ['LESS', 'REMEMBERING.', 'MORE', 'LIVING.'],
+    headlineSizeRatio: 0.158, // Equal to slide 1, 2 & 3
+    headlineSizeCap: 66,
+    headlineSizeMin: 48,
+    supportingTextParts: [
+      { text: "Your important details, organised and ready whenever you need them. Let's get your life in order." },
+    ],
+    bg: '#e5ff18',
+    headlineColor: '#073b3f',
+    supportingTextColor: '#073b3f',
+    highlightColor: '#073b3f',
+    buttonBg: '#073f43',
+    buttonTextColor: '#fff2e3',
+    buttonText: "Let's Get Started",
+    skipColor: '#073b3f',
+    statusBarStyle: 'dark',
+    image: require('../../assets/onboarding/onboarding-living.png'),
+    imageRatio: 1.0,
+    artWidthPercent: 1.10,
   },
 ];

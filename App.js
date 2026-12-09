@@ -1,701 +1,323 @@
-import React, {
-  useState,
-} from "react";
+import React, { useState, useEffect } from 'react';
+import { View, StyleSheet } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import {
-  View,
-  StyleSheet,
-} from "react-native";
+import SplashScreen from './screens/SplashScreen';
+import OnboardingScreen from './screens/onboarding/OnboardingScreen';
+import LoginScreen from './screens/auth/LoginScreen';
+import SignupScreen from './screens/auth/SignupScreen';
+import ForgotPasswordScreen from './screens/auth/ForgotPasswordScreen';
 
-import {
-  StatusBar,
-} from "expo-status-bar";
+import HomeScreen from './screens/HomeScreen';
+import ItemsScreen from './screens/ItemsScreen';
+import CalendarScreen from './screens/CalendarScreen';
+import InsightsScreen from './screens/InsightsScreen';
+import ProfileScreen from './screens/ProfileScreen';
+import AddReminderScreen from './screens/AddReminderScreen';
+import AddItemModal from './screens/AddItemModal';
+import BottomNavigation from './components/BottomNavigation';
 
-import {
-  SafeAreaProvider,
-  SafeAreaView,
-} from "react-native-safe-area-context";
-
-
-import SplashScreen
-  from "./screens/SplashScreen";
-
-import OnboardingScreen
-  from "./screens/onboarding/OnboardingScreen";
-
-import LoginScreen
-  from "./screens/auth/LoginScreen";
-
-import SignupScreen
-  from "./screens/auth/SignupScreen";
-
-import ForgotPasswordScreen
-  from "./screens/auth/ForgotPasswordScreen";
-
-import HomeScreen
-  from "./screens/HomeScreen";
-
-import AddReminderScreen
-  from "./screens/AddReminderScreen";
-
-import TimelineScreen
-  from "./screens/TimelineScreen";
-
-import ProfileScreen
-  from "./screens/ProfileScreen";
-
-import BottomNavigation
-  from "./components/BottomNavigation";
-
-
-import {
-  AuthProvider,
-  useAuth,
-} from "./context/AuthContext";
-
-import {
-  ReminderProvider,
-} from "./context/ReminderContext";
-
-
-import {
-  lightTheme,
-  darkTheme,
-} from "./theme/theme";
-
+import { ThemeProvider, useTheme } from './context/ThemeContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ItemProvider } from './context/ItemContext';
+import { ReminderProvider } from './context/ReminderContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFonts } from 'expo-font';
 
 export default function App() {
+  useFonts({
+    'Syne-ExtraBold': require('./assets/fonts/Syne-ExtraBold.ttf'),
+    'ArchivoBlack-Regular': require('./assets/fonts/ArchivoBlack-Regular.ttf'),
+    'Outfit_400Regular': require('./assets/fonts/Outfit_400Regular.ttf'),
+    'Outfit_500Medium': require('./assets/fonts/Outfit_500Medium.ttf'),
+    'Outfit_600SemiBold': require('./assets/fonts/Outfit_600SemiBold.ttf'),
+    'Outfit_700Bold': require('./assets/fonts/Outfit_700Bold.ttf'),
+    'Outfit-Regular': require('./assets/fonts/Outfit_400Regular.ttf'),
+    'Outfit-Medium': require('./assets/fonts/Outfit_500Medium.ttf'),
+    'Outfit-SemiBold': require('./assets/fonts/Outfit_600SemiBold.ttf'),
+    'Outfit-Bold': require('./assets/fonts/Outfit_700Bold.ttf'),
+  });
 
   return (
     <SafeAreaProvider>
-
-      <AuthProvider>
-
-        <ReminderProvider>
-
-          <AppContent />
-
-        </ReminderProvider>
-
-      </AuthProvider>
-
+      <ThemeProvider>
+        <AuthProvider>
+          <ItemProvider>
+            <ReminderProvider>
+              <AppContent />
+            </ReminderProvider>
+          </ItemProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
 
-
 function AppContent() {
+  const { theme, isDark } = useTheme();
+  const { loading: authLoading, isAuthenticated, recoveryMode, clearRecoveryMode } = useAuth();
 
-  const {
-    loading:
-      authLoading,
+  const [screen, setScreen] = useState('splash');
+  const [mainScreen, setMainScreen] = useState('home');
+  const [addModalVisible, setAddModalVisible] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
+  const [onboardingLoading, setOnboardingLoading] = useState(true);
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
 
-    isAuthenticated,
+  // Load persisted onboarding completion flag (never used as proof of authentication)
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem('lifeos-onboarding-complete')
+      .then((val) => {
+        if (mounted) {
+          setHasCompletedOnboarding(val === 'true');
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) {
+          setOnboardingLoading(false);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
-    user,
-  } = useAuth();
+  // Route from splash once BOTH authLoading and onboardingLoading settle
+  useEffect(() => {
+    if (!splashDone || authLoading || onboardingLoading || screen !== 'splash') {
+      return;
+    }
+    if (recoveryMode && isAuthenticated) {
+      setScreen('forgot');
+    } else if (isAuthenticated) {
+      setMainScreen('home');
+      setScreen('main');
+    } else if (!hasCompletedOnboarding) {
+      setScreen('onboarding');
+    } else {
+      setScreen('login');
+    }
+  }, [splashDone, authLoading, onboardingLoading, screen, recoveryMode, isAuthenticated, hasCompletedOnboarding]);
 
+  // Route incoming password recovery or authenticated deep links from any pre-main screen
+  useEffect(() => {
+    if (authLoading) return;
+    if (recoveryMode && isAuthenticated && screen !== 'forgot') {
+      setScreen('forgot');
+    } else if (isAuthenticated && (screen === 'login' || screen === 'signup')) {
+      setMainScreen('home');
+      setScreen('main');
+    }
+  }, [authLoading, recoveryMode, isAuthenticated, screen]);
 
-  const [
-    screen,
-    setScreen,
-  ] = useState("splash");
+  // Enforce authenticated session for protected main screens (handles sign-out & expiration)
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated && screen === 'main') {
+      setAddModalVisible(false);
+      setScreen('login');
+    }
+  }, [authLoading, isAuthenticated, screen]);
 
+  /* Loading State */
+  if ((authLoading || onboardingLoading) && (screen === 'login' || screen === 'main' || (screen === 'splash' && splashDone))) {
+    return <View style={[styles.loadingScreen, { backgroundColor: theme.background }]} />;
+  }
 
-  const [
-    mainScreen,
-    setMainScreen,
-  ] = useState("home");
-
-
-  const [
-    darkMode,
-    setDarkMode,
-  ] = useState(false);
-
-
-  const theme =
-    darkMode
-      ? darkTheme
-      : lightTheme;
-
-
-  /*
-   * Don't show login while Supabase is still
-   * restoring an existing session.
-   */
-
-  if (
-    authLoading &&
-    screen === "login"
-  ) {
-
+  /* SPLASH */
+  if (screen === 'splash') {
     return (
-      <View
-        style={[
-          styles.loadingScreen,
-          {
-            backgroundColor:
-              theme.background,
-          },
-        ]}
+      <View style={styles.appContainer}>
+        <StatusBar style="light" backgroundColor="#06172d" translucent />
+        <SplashScreen onFinish={() => setSplashDone(true)} />
+      </View>
+    );
+  }
+
+  /* ONBOARDING */
+  if (screen === 'onboarding') {
+    return (
+      <View style={styles.appContainer}>
+        <OnboardingScreen
+          onFinish={() => {
+            setHasCompletedOnboarding(true);
+            if (authLoading || isAuthenticated) {
+              setMainScreen('home');
+              setScreen('main');
+            } else {
+              setScreen('login');
+            }
+          }}
+        />
+      </View>
+    );
+  }
+
+  /* LOGIN */
+  if (screen === 'login') {
+    return (
+      <LoginScreen
+        onBack={() => setScreen('onboarding')}
+        onSignUp={() => setScreen('signup')}
+        onForgotPassword={() => setScreen('forgot')}
+        onLogin={() => {
+          setMainScreen('home');
+          setScreen('main');
+        }}
       />
     );
   }
 
-
-  /* =====================================================
-     SPLASH
-  ===================================================== */
-
-  if (
-    screen === "splash"
-  ) {
-
+  /* SIGN UP */
+  if (screen === 'signup') {
     return (
-      <>
-        <StatusBar
-          style="dark"
-          backgroundColor="#F8F7FF"
-          translucent={false}
-          animated
-        />
-
-        <SplashScreen
-          onFinish={() =>
-            setScreen(
-              "onboarding"
-            )
-          }
-        />
-
-      </>
+      <SignupScreen
+        onBack={() => setScreen('login')}
+        onLogin={() => setScreen('login')}
+        onSuccess={() => {
+          setMainScreen('home');
+          setScreen('main');
+        }}
+      />
     );
   }
 
-
-  /* =====================================================
-     ONBOARDING
-  ===================================================== */
-
-  if (
-    screen === "onboarding"
-  ) {
-
+  /* FORGOT PASSWORD / RECOVERY */
+  if (screen === 'forgot') {
     return (
-      <>
-        <StatusBar
-          style="dark"
-          backgroundColor="#F8F7FF"
-          translucent={false}
-          animated
-        />
-
-        <OnboardingScreen
-
-          onFinish={() => {
-
-            if (
-              isAuthenticated
-            ) {
-
-              setMainScreen(
-                "home"
-              );
-
-              setScreen(
-                "main"
-              );
-
-            } else {
-
-              setScreen(
-                "login"
-              );
-
-            }
-
-          }}
-
-        />
-
-      </>
+      <ForgotPasswordScreen
+        recoveryMode={recoveryMode && isAuthenticated}
+        onBack={() => {
+          clearRecoveryMode();
+          setScreen(isAuthenticated ? 'main' : 'login');
+        }}
+        onResetComplete={() => {
+          clearRecoveryMode();
+          setMainScreen('home');
+          setScreen(isAuthenticated ? 'main' : 'login');
+        }}
+      />
     );
   }
 
-
-  /* =====================================================
-     LOGIN
-  ===================================================== */
-
-  if (
-    screen === "login"
-  ) {
-
+  /* MAIN APP (Protected: requires valid authenticated Supabase session) */
+  if (screen === 'main' && isAuthenticated) {
     return (
-      <>
-        <StatusBar
-          style="dark"
-          backgroundColor="#F8F7FF"
-          translucent={false}
-          animated
-        />
-
-        <LoginScreen
-
-          onSignUp={() =>
-            setScreen(
-              "signup"
-            )
-          }
-
-          onForgotPassword={() =>
-            setScreen(
-              "forgot"
-            )
-          }
-
-          onLogin={() => {
-
-            setMainScreen(
-              "home"
-            );
-
-            setScreen(
-              "main"
-            );
-
-          }}
-
-        />
-
-      </>
-    );
-  }
-
-
-  /* =====================================================
-     SIGN UP
-  ===================================================== */
-
-  if (
-    screen === "signup"
-  ) {
-
-    return (
-      <>
-        <StatusBar
-          style="dark"
-          backgroundColor="#F8F7FF"
-          translucent={false}
-          animated
-        />
-
-        <SignupScreen
-
-          onLogin={() =>
-            setScreen(
-              "login"
-            )
-          }
-
-        />
-
-      </>
-    );
-  }
-
-
-  /* =====================================================
-     FORGOT PASSWORD
-  ===================================================== */
-
-  if (
-    screen === "forgot"
-  ) {
-
-    return (
-      <>
-        <StatusBar
-          style="dark"
-          backgroundColor="#F8F7FF"
-          translucent={false}
-          animated
-        />
-
-        <ForgotPasswordScreen
-          onBack={() =>
-            setScreen(
-              "login"
-            )
-          }
-        />
-
-      </>
-    );
-  }
-
-
-  /* =====================================================
-     ADD REMINDER
-  ===================================================== */
-
-  if (
-    screen === "main" &&
-    mainScreen === "add"
-  ) {
-
-    return (
-      <MainShell
-        theme={theme}
-      >
-
-        <AddReminderScreen
-
-          theme={theme}
-
-          onBack={() =>
-            setMainScreen(
-              "home"
-            )
-          }
-
-          onDone={() =>
-            setMainScreen(
-              "home"
-            )
-          }
-
-        />
-
-      </MainShell>
-    );
-  }
-
-
-  /* =====================================================
-     MAIN APP
-  ===================================================== */
-
-  if (
-    screen === "main"
-  ) {
-
-    return (
-      <MainShell
-        theme={theme}
-      >
-
-        {mainScreen === "home" && (
-
+      <MainShell theme={theme} isDark={isDark}>
+        {/* Active Screen */}
+        {mainScreen === 'home' && (
           <HomeScreen
-            theme={theme}
-
-            savedAccount={{
-              name:
-                user
-                  ?.user_metadata
-                  ?.name ||
-                user
-                  ?.email
-                  ?.split("@")[0] ||
-                "there",
-
-              email:
-                user?.email ||
-                "",
-            }}
-
-            onAdd={() =>
-              setMainScreen(
-                "add"
-              )
-            }
-
-            onProfile={() =>
-              setMainScreen(
-                "profile"
-              )
-            }
-
+            go={setMainScreen}
+            onAdd={() => setAddModalVisible(true)}
           />
-
         )}
 
-
-        {mainScreen === "timeline" && (
-
-          <TimelineScreen
-            theme={theme}
-          />
-
+        {(mainScreen === 'items' || mainScreen === 'search') && (
+          <ItemsScreen go={setMainScreen} onAdd={() => setAddModalVisible(true)} />
         )}
 
+        {(mainScreen === 'calendar' || mainScreen === 'timeline') && (
+          <CalendarScreen go={setMainScreen} />
+        )}
 
-        {mainScreen === "profile" && (
+        {mainScreen === 'insights' && (
+          <InsightsScreen go={setMainScreen} />
+        )}
 
+        {(mainScreen === 'space' || mainScreen === 'profile') && (
           <ProfileScreen
-
-            theme={theme}
-
-            darkMode={
-              darkMode
-            }
-
-            setDarkMode={
-              setDarkMode
-            }
-
-            savedAccount={{
-              name:
-                user
-                  ?.user_metadata
-                  ?.name ||
-                user
-                  ?.email
-                  ?.split("@")[0] ||
-                "User",
-
-              email:
-                user?.email ||
-                "",
-            }}
-
-            onLogout={() => {
-
-              setMainScreen(
-                "home"
-              );
-
-              setScreen(
-                "login"
-              );
-
-            }}
-
+            go={setMainScreen}
+            onReplayOnboarding={() => setScreen('onboarding')}
+            onSignOut={() => setScreen('login')}
           />
-
         )}
 
+        {(mainScreen === 'add_reminder' || mainScreen === 'addReminder') && (
+          <AddReminderScreen
+            onBack={() => setMainScreen('space')}
+            onDone={() => setMainScreen('calendar')}
+          />
+        )}
 
+        {/* Floating Bottom Navigation */}
         <BottomNavigation
-
-          active={
-            mainScreen
-          }
-
-          setScreen={
-            setMainScreen
-          }
-
-          theme={
-            theme
-          }
-
+          active={mainScreen}
+          setScreen={setMainScreen}
+          onAdd={() => setAddModalVisible(true)}
+          theme={theme}
         />
 
+        {/* Global Add Item Modal */}
+        <AddItemModal
+          visible={addModalVisible}
+          onClose={() => setAddModalVisible(false)}
+          onSaved={() => {
+            setAddModalVisible(false);
+            setMainScreen('items');
+          }}
+        />
       </MainShell>
     );
   }
-
 
   return null;
 }
 
-
-/* =====================================================
-   MAIN SHELL
-===================================================== */
-
-function MainShell({
-  children,
-  theme,
-}) {
-
-  const isDark =
-    theme.mode === "dark";
-
-
+function MainShell({ children, theme, isDark }) {
   return (
-    <View
-      style={[
-        styles.shell,
-        {
-          backgroundColor:
-            theme.background,
-        },
-      ]}
-    >
-
-      {/* TOP */}
-
-      <View
-        pointerEvents="none"
-        style={[
-          styles.topBlob,
-          {
-            backgroundColor:
-              theme.blobOne,
-          },
-        ]}
-      />
-
-
-      <View
-        pointerEvents="none"
-        style={[
-          styles.topBlobSoft,
-          {
-            backgroundColor:
-              theme.blobTwo,
-          },
-        ]}
-      />
-
-
-      {/* BOTTOM */}
-
-      <View
-        pointerEvents="none"
-        style={[
-          styles.bottomBlob,
-          {
-            backgroundColor:
-              theme.blobTwo,
-          },
-        ]}
-      />
-
-
-      <View
-        pointerEvents="none"
-        style={[
-          styles.bottomBlobSoft,
-          {
-            backgroundColor:
-              theme.blobOne,
-          },
-        ]}
-      />
-
-
-      {/* STATUS BAR */}
+    <View style={[styles.shell, { backgroundColor: theme.background }]}>
+      {/* DueQu Signature Top-Right Warm Atmospheric Glow */}
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none" width="100%" height="100%">
+        <Defs>
+          <RadialGradient id="duequGlow" cx="92%" cy="4%" rx="68%" ry="34%">
+            <Stop
+              offset="0%"
+              stopColor={isDark ? '#A64622' : '#FF9A6C'}
+              stopOpacity={isDark ? '0.46' : '0.26'}
+            />
+            <Stop
+              offset="45%"
+              stopColor={isDark ? '#4F2212' : '#FFD6C2'}
+              stopOpacity={isDark ? '0.22' : '0.12'}
+            />
+            <Stop offset="100%" stopColor={theme.background} stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#duequGlow)" />
+      </Svg>
 
       <StatusBar
-
-        style={
-          isDark
-            ? "light"
-            : "dark"
-        }
-
+        style={isDark ? 'light' : 'dark'}
         backgroundColor="transparent"
-
         translucent
-
-        animated
-
       />
 
-
-      <SafeAreaView
-        style={
-          styles.safeArea
-        }
-        edges={[
-          "top",
-          "left",
-          "right",
-        ]}
-      >
-
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         {children}
-
       </SafeAreaView>
-
     </View>
   );
 }
 
-
-const styles =
-  StyleSheet.create({
-
-    loadingScreen: {
-      flex: 1,
-    },
-
-
-    shell: {
-      flex: 1,
-      overflow: "hidden",
-    },
-
-
-    safeArea: {
-      flex: 1,
-      backgroundColor:
-        "transparent",
-    },
-
-
-    topBlob: {
-      position: "absolute",
-
-      width: 450,
-      height: 350,
-
-      top: -235,
-      left: -165,
-
-      borderBottomRightRadius:
-        450,
-    },
-
-
-    topBlobSoft: {
-      position: "absolute",
-
-      width: 320,
-      height: 260,
-
-      top: -160,
-      left: -95,
-
-      borderBottomRightRadius:
-        320,
-
-      opacity: 0.48,
-    },
-
-
-    bottomBlob: {
-      position: "absolute",
-
-      width: 480,
-      height: 390,
-
-      right: -190,
-      bottom: -285,
-
-      borderTopLeftRadius:
-        480,
-    },
-
-
-    bottomBlobSoft: {
-      position: "absolute",
-
-      width: 330,
-      height: 280,
-
-      right: -125,
-      bottom: -190,
-
-      borderTopLeftRadius:
-        330,
-
-      opacity: 0.48,
-    },
-
-  });
+const styles = StyleSheet.create({
+  appContainer: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#06172d',
+  },
+  loadingScreen: {
+    flex: 1,
+  },
+  shell: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  safeArea: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+});
