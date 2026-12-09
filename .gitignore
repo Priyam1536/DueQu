@@ -54,3 +54,8 @@ LIFEOS_COMPLETE_TECHNICAL_AUDIT.md
 LIFEOS_NOTIFICATION_READINESS_AUDIT.md
 LIFEOS_V1_FUNCTIONAL_VERIFICATION.md
 
+# Local AI development tools (keep out of GitHub)
+.agents/
+.codex/
+.gemini/
+
